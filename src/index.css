@@ -1,0 +1,429 @@
+:root {
+  color-scheme: light;
+  --win-desktop: #008080; /* Teal desktop background */
+  --win-face: #c0c0c0; /* Window grey background */
+  --win-white: #ffffff;
+  --win-shadow-dark: #0a0a0a; /* Black shadow */
+  --win-shadow-light: #808080; /* Medium grey shadow */
+  --win-highlight: #ffffff; /* White highlights */
+  --win-titlebar-bg: linear-gradient(90deg, #000080, #1084d0); /* Classic blue titlebar */
+  --win-titlebar-fg: #ffffff;
+  --win-select-bg: #000080;
+  --win-select-fg: #ffffff;
+  --font-main: Tahoma, Arial, sans-serif;
+  --text-primary: #000000;
+  --text-secondary: #222222;
+  --text-muted: #808080;
+  
+  --color-primary: #000080;
+  --color-secondary: #1084d0;
+  --color-success: #008000;
+  --color-error: #ff0000;
+  --color-warning: #ff8000;
+  
+  --border-radius-xl: 0px;
+  --border-radius-lg: 0px;
+  --border-radius-md: 0px;
+  --border-radius-sm: 0px;
+  --border-glass: #dfdfdf;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-main);
+  font-size: 11px;
+}
+
+input, select, textarea, button, option {
+  font-family: inherit;
+}
+
+body {
+  background-color: var(--win-desktop);
+  color: var(--win-fg);
+  height: 100vh;
+  width: 100vw;
+  overflow: hidden;
+  padding: 0;
+}
+
+/* Scrollbar styling - Windows 98 scrollbars */
+::-webkit-scrollbar {
+  width: 16px;
+  height: 16px;
+}
+::-webkit-scrollbar-track {
+  background: radial-gradient(circle, #e0e0e0 25%, transparent 26%), radial-gradient(circle, #e0e0e0 25%, transparent 26%), #f0f0f0;
+  background-size: 4px 4px;
+  background-position: 0 0, 2px 2px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--win-face);
+  border: 1px solid;
+  border-color: var(--win-highlight) var(--win-shadow-light) var(--win-shadow-light) var(--win-highlight);
+  box-shadow: 1px 1px 0px 0px var(--win-shadow-dark);
+}
+::-webkit-scrollbar-thumb:active {
+  border-color: var(--win-shadow-light) var(--win-highlight) var(--win-highlight) var(--win-shadow-light);
+  box-shadow: none;
+}
+
+/* App Layout */
+.app-container {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  height: 100vh;
+  width: 100vw;
+  gap: 0px;
+}
+
+.main-content {
+  overflow: hidden;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Windows 98 3D Elements */
+.win-window {
+  background-color: var(--win-face);
+  border: 1px solid;
+  border-color: var(--win-highlight) var(--win-shadow-light) var(--win-shadow-light) var(--win-highlight);
+  box-shadow: 1px 1px 0px 0px var(--win-shadow-dark);
+  padding: 3px;
+  display: flex;
+  flex-direction: column;
+}
+
+.win-titlebar {
+  background: var(--win-titlebar-bg);
+  color: var(--win-titlebar-fg);
+  padding: 2px 4px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: bold;
+  height: 18px;
+  user-select: none;
+  margin-bottom: 2px;
+}
+
+.win-titlebar-text {
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.win-titlebar-controls {
+  display: flex;
+  gap: 2px;
+}
+
+.win-titlebar-btn {
+  width: 16px;
+  height: 14px;
+  background: var(--win-face);
+  border: 1px solid;
+  border-color: var(--win-highlight) var(--win-shadow-light) var(--win-shadow-light) var(--win-highlight);
+  box-shadow: 0.5px 0.5px 0px 0px var(--win-shadow-dark);
+  font-size: 9px;
+  font-weight: bold;
+  color: #000;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  cursor: pointer;
+  padding: 0;
+  outline: none;
+}
+
+.win-titlebar-btn:active {
+  border-color: var(--win-shadow-light) var(--win-highlight) var(--win-highlight) var(--win-shadow-light);
+  box-shadow: none;
+  padding-top: 1px;
+  padding-left: 1px;
+}
+
+.win-inset {
+  background-color: var(--win-white);
+  border: 2px solid;
+  border-color: var(--win-shadow-light) var(--win-highlight) var(--win-highlight) var(--win-shadow-light);
+  color: #000000;
+  padding: 12px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+/* Sidebar Specific */
+.sidebar {
+  background-color: var(--win-face);
+  border-right: 2px solid var(--win-shadow-light);
+  box-shadow: none;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+}
+
+.sidebar-logo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  background: var(--win-titlebar-bg);
+  color: white;
+  font-weight: bold;
+  border: 1px solid;
+  border-color: var(--win-shadow-light) var(--win-highlight) var(--win-highlight) var(--win-shadow-light);
+  margin-bottom: 12px;
+}
+
+.sidebar-title {
+  font-size: 11px;
+  letter-spacing: 0.5px;
+}
+
+.sidebar-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sidebar-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-primary);
+  font-size: 11px;
+  text-decoration: none;
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
+  outline: none;
+}
+
+.sidebar-item:hover {
+  background-color: rgba(0, 0, 0, 0.05);
+}
+
+.sidebar-item.active {
+  background-color: var(--win-select-bg) !important;
+  color: var(--win-select-fg) !important;
+  border: 1px dotted rgba(255, 255, 255, 0.6);
+}
+
+/* Windows 98 Table */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: white;
+  border: 2px solid;
+  border-color: var(--win-shadow-light) var(--win-highlight) var(--win-highlight) var(--win-shadow-light);
+  font-family: var(--font-main);
+}
+
+th {
+  background-color: var(--win-face);
+  color: black;
+  font-weight: normal;
+  padding: 4px 6px;
+  text-align: left;
+  border-right: 1px solid var(--win-shadow-light);
+  border-bottom: 2px solid var(--win-shadow-light);
+  box-shadow: inset 1px 1px 0px white;
+  font-family: var(--font-main);
+}
+
+td {
+  padding: 4px 6px;
+  border-right: 1px dotted #ccc;
+  border-bottom: 1px solid #eee;
+  color: black;
+  font-family: var(--font-main);
+}
+
+/* Forms & Controls */
+.form-group {
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.form-label {
+  font-size: 11px;
+  color: black;
+  font-weight: normal;
+}
+
+.form-input {
+  background-color: var(--win-white);
+  border: 2px solid;
+  border-color: var(--win-shadow-light) var(--win-highlight) var(--win-highlight) var(--win-shadow-light);
+  color: #000000;
+  padding: 2px 4px;
+  font-size: 11px;
+  outline: none;
+  width: 100%;
+  border-radius: 0;
+  height: 22px;
+  box-sizing: border-box;
+}
+
+.form-input:focus {
+  border-color: #000000;
+}
+
+/* Buttons */
+.btn {
+  background-color: var(--win-face);
+  border: 1px solid;
+  border-color: var(--win-highlight) var(--win-shadow-light) var(--win-shadow-light) var(--win-highlight);
+  box-shadow: 1px 1px 0px 0px var(--win-shadow-dark);
+  color: #000000;
+  padding: 4px 12px;
+  font-size: 11px;
+  font-weight: normal;
+  cursor: pointer;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  outline: none;
+}
+
+.btn:active {
+  border-color: var(--win-shadow-light) var(--win-highlight) var(--win-highlight) var(--win-shadow-light);
+  box-shadow: none;
+  padding: 5px 11px 3px 13px;
+}
+
+.btn-secondary {
+  background-color: var(--win-face);
+}
+
+/* Login Screen specific */
+.login-screen {
+  background-color: var(--win-desktop);
+  background-image: url('./assets/login_bg.jpg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  height: 100vh;
+  width: 100vw;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.login-card {
+  width: 320px;
+  background-color: var(--win-face);
+  border: 1px solid;
+  border-color: var(--win-highlight) var(--win-shadow-light) var(--win-shadow-light) var(--win-highlight);
+  box-shadow: 1.5px 1.5px 0px 0px var(--win-shadow-dark);
+  padding: 3px;
+}
+
+.login-error {
+  background: #ffcccc;
+  border: 1px solid #cc0000;
+  color: #cc0000;
+  padding: 6px;
+  margin-bottom: 12px;
+  font-size: 11px;
+}
+
+/* Dashboard Mock Visuals */
+.dash-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.dash-card {
+  background-color: var(--win-face);
+  border: 1px solid;
+  border-color: var(--win-highlight) var(--win-shadow-light) var(--win-shadow-light) var(--win-highlight);
+  box-shadow: 1px 1px 0px var(--win-shadow-dark);
+  padding: 10px;
+}
+
+.win-progress-bar {
+  height: 16px;
+  background: var(--win-white);
+  border: 2px solid;
+  border-color: var(--win-shadow-light) var(--win-highlight) var(--win-highlight) var(--win-shadow-light);
+  position: relative;
+  overflow: hidden;
+}
+
+.win-progress-bar-fill {
+  height: 100%;
+  background: var(--win-select-bg);
+}
+
+.win-progress-bar-text {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-weight: bold;
+  font-size: 10px;
+  color: black;
+  mix-blend-mode: difference;
+}
+
+.glass-panel {
+  background-color: var(--win-face);
+  border: 1px solid;
+  border-color: var(--win-highlight) var(--win-shadow-light) var(--win-shadow-light) var(--win-highlight);
+  box-shadow: 1px 1px 0px 0px var(--win-shadow-dark);
+  padding: 12px;
+  margin-bottom: 12px;
+}
+
+/* Windows 98 Checkbox */
+input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  background-color: var(--win-white);
+  border: 1px solid;
+  border-color: var(--win-shadow-light) var(--win-highlight) var(--win-highlight) var(--win-shadow-light);
+  box-shadow: inset 1px 1px 0px 0px var(--win-shadow-dark);
+  position: relative;
+  outline: none;
+  cursor: pointer;
+  margin: 0;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+input[type="checkbox"]:active {
+  background-color: var(--win-face);
+}
+
+input[type="checkbox"]:checked::after {
+  content: "";
+  position: absolute;
+  width: 7px;
+  height: 4px;
+  border-left: 2px solid #000000;
+  border-bottom: 2px solid #000000;
+  transform: rotate(-45deg);
+  left: 1px;
+  top: 1px;
+}

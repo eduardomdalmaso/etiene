@@ -1,0 +1,44 @@
+name: 'publish'
+
+on:
+  push:
+    branches:
+      - main # Executa ao empurrar para o branch principal
+    tags:
+      - 'v*' # Executa ao criar uma tag de versão, ex: v1.0.0
+
+jobs:
+  publish-tauri:
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [windows-latest] # Focado em Windows para gerar o .exe
+
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install frontend dependencies
+        run: npm install
+
+      - name: Build Tauri App
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__ # Substitui automaticamente pelo número no tauri.conf.json
+          releaseName: 'TempoTrack v__VERSION__'
+          releaseBody: 'Versão de produção do TempoTrack para Windows.'
+          releaseDraft: true
+          prerelease: false
