@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Plus, Trash2, Edit2, Check, X } from 'lucide-react';
 import { DatePicker } from '../components/DatePicker';
-import initialActivities from '../data/initial_activities.json';
 import { addLog } from '../utils/logger';
 import { formatTimeInput } from '../utils/timeCalc';
 
@@ -19,18 +18,9 @@ export const Activities: React.FC = () => {
     const saved = localStorage.getItem('activities');
     if (saved) return JSON.parse(saved);
     
-    // Parse and load initial activities from JSON (excluding computed columns)
-    const formatted = initialActivities.map((act: any) => ({
-      id: act.id,
-      date: act.date,
-      description: act.description || '',
-      startTime: act.startTime,
-      endTime: act.endTime,
-      observation: act.observation || ''
-    }));
-    
-    localStorage.setItem('activities', JSON.stringify(formatted));
-    return formatted;
+    // Inicia o banco de dados vazio (limpo) por padrão
+    localStorage.setItem('activities', JSON.stringify([]));
+    return [];
   });
 
   // Pagination states

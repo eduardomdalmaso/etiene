@@ -25,46 +25,40 @@ function App() {
         sendTelegramBackup(botTokenInitial, chatIdInitial).catch(err => {
           console.error("Erro no backup automático do Telegram na inicialização:", err);
         });
-      }
 
-      // Configura o listener para interceptar o fechamento do programa no Tauri v2
-      const setupCloseListener = async () => {
-        try {
-          const { getCurrentWindow } = await import('@tauri-apps/api/window');
-          const appWindow = getCurrentWindow();
-          
-          const unlisten = await appWindow.onCloseRequested(async (event) => {
-            const isEnabled = localStorage.getItem('telegramBackupEnabled') === 'true';
-            const botToken = localStorage.getItem('telegramBotToken') || '';
-            const chatId = localStorage.getItem('telegramChatId') || '';
-
-            if (isEnabled && botToken && chatId) {
+        // Configura o listener para interceptar o fechamento do programa no Tauri v2 apenas se o backup estiver de fato ativado
+        const setupCloseListener = async () => {
+          try {
+            const { getCurrentWindow } = await import('@tauri-apps/api/window');
+            const appWindow = getCurrentWindow();
+            
+            const unlisten = await appWindow.onCloseRequested(async (event) => {
               // Previne o fechamento imediato para dar tempo de enviar o backup
               event.preventDefault();
               
               try {
                 // Envia o backup e aguarda a conclusão antes de fechar
-                await sendTelegramBackup(botToken, chatId);
+                await sendTelegramBackup(botTokenInitial, chatIdInitial);
               } catch (err) {
                 console.error("Erro ao enviar backup automático antes de fechar:", err);
               } finally {
                 // Destrói/fecha a janela após a tentativa de backup
                 await appWindow.destroy();
               }
+            });
+
+            if (!active) {
+              unlisten();
+            } else {
+              return unlisten;
             }
-          });
-
-          if (!active) {
-            unlisten();
-          } else {
-            return unlisten;
+          } catch (err) {
+            console.error("Falha ao registrar listener de fechamento da janela:", err);
           }
-        } catch (err) {
-          console.error("Falha ao registrar listener de fechamento da janela:", err);
-        }
-      };
+        };
 
-      unlistenPromise = setupCloseListener();
+        unlistenPromise = setupCloseListener();
+      }
     }
 
     return () => {

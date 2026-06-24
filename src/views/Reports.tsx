@@ -166,9 +166,8 @@ export const Reports: React.FC = () => {
     setIsExporting('pdf');
     setTimeout(() => {
       setIsExporting(null);
-      setShowPreview(false);
-      showMessage(`Relatório em PDF exportado com sucesso contendo ${filtered.length} registros!\nConsolidado: ${sumTotalHours.toFixed(1)}h totais, ${sumHe60.toFixed(1)}h HE 60%, ${sumHe100.toFixed(1)}h HE 100%.`, 'info', 'Exportar PDF');
-    }, 1500);
+      window.print();
+    }, 500);
   };
 
   const getMonthName = (mStr: string): string => {
@@ -397,7 +396,7 @@ export const Reports: React.FC = () => {
               flex: 1
             }}>
               {/* Folha A4 Simulada */}
-              <div style={{
+              <div className="print-sheet" style={{
                 backgroundColor: 'white',
                 color: 'black',
                 width: '100%',

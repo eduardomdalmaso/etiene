@@ -40,5 +40,5 @@ jobs:
           tagName: v__VERSION__ # Substitui automaticamente pelo número no tauri.conf.json
           releaseName: 'TempoTrack v__VERSION__'
           releaseBody: 'Versão de produção do TempoTrack para Windows.'
-          releaseDraft: true
+          releaseDraft: false
           prerelease: false

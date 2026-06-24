@@ -384,6 +384,16 @@ export const Settings: React.FC = () => {
     }
   };
 
+  const handleClearAllActivities = () => {
+    const confirmed = window.confirm("Tem certeza que deseja apagar todas as atividades? Esta ação não pode ser desfeita e irá zerar todo o seu histórico local.");
+    if (confirmed) {
+      localStorage.setItem('activities', '[]');
+      addLog('backup', 'Todas as atividades locais foram excluídas manualmente pelo usuário.');
+      setLogs(getLogs());
+      showMessage('Banco de dados de atividades zerado com sucesso!', 'info', 'Limpar Banco');
+    }
+  };
+
   const handleTestTelegram = async () => {
     if (!telegramBotToken.trim() || !telegramChatId.trim()) {
       showMessage('Por favor, preencha o Token do Bot e o Chat ID para testar.', 'warning', 'Integração Telegram');
@@ -752,6 +762,26 @@ export const Settings: React.FC = () => {
                         style={{ display: 'none' }} 
                       />
                     </div>
+                  </div>
+
+                  {/* Limpar Atividades */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', borderTop: '1px solid var(--border-glass)', paddingTop: '10px' }}>
+                    <span className="form-label" style={{ fontWeight: 'bold', color: 'var(--color-error)' }}>LIMPAR DADOS</span>
+                    <button 
+                      onClick={handleClearAllActivities} 
+                      className="btn" 
+                      style={{ 
+                        backgroundColor: 'var(--color-error)', 
+                        color: 'white', 
+                        fontWeight: 'bold',
+                        display: 'inline-flex', 
+                        gap: '0.25rem',
+                        justifyContent: 'center',
+                        borderColor: 'var(--color-error)'
+                      }}
+                    >
+                      <Trash2 size={14} /> Limpar Banco de Dados (Zerar Atividades)
+                    </button>
                   </div>
 
                   {/* Telegram Configs */}

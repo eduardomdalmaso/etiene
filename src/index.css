@@ -427,3 +427,38 @@ input[type="checkbox"]:checked::after {
   left: 1px;
   top: 1px;
 }
+
+/* Regras para Impressão / Salvar PDF */
+@media print {
+  /* Oculta tudo por padrão */
+  body * {
+    visibility: hidden;
+  }
+
+  /* Torna visível apenas a folha A4 simulada e seus filhos */
+  .print-sheet, .print-sheet * {
+    visibility: visible;
+  }
+
+  /* Ajusta a folha A4 simulada para ocupar a folha inteira da impressão */
+  .print-sheet {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-height: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    background: white !important;
+    color: black !important;
+  }
+}
+
+@page {
+  size: auto;
+  margin: 0mm;
+}
+
