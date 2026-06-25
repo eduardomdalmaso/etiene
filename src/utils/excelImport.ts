@@ -159,12 +159,45 @@ export const parseXlsxWorkbook = (workbook: XLSX.WorkBook): any[] => {
   return activities;
 };
 
+// Helpers for normalizing fields to compare duplicates robustly
+const normalizeText = (text: any): string => {
+  if (text === null || text === undefined) return '';
+  return String(text)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, ' ');
+};
+
+const normalizeTime = (time: any): string => {
+  if (time === null || time === undefined) return '';
+  const cleaned = String(time).trim();
+  const match = cleaned.match(/^(\d{1,2}):(\d{2})/);
+  if (match) {
+    return `${match[1].padStart(2, '0')}:${match[2]}`;
+  }
+  return cleaned;
+};
+
+const normalizeDate = (date: any): string => {
+  if (date === null || date === undefined) return '';
+  const cleaned = String(date).trim();
+  if (cleaned.includes('/')) {
+    const parts = cleaned.split('/');
+    if (parts.length === 3) {
+      return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+    }
+  }
+  return cleaned.split('T')[0];
+};
+
 export const importActivitiesFromExcel = (
   arrayBuffer: ArrayBuffer,
   mode: 'merge' | 'overwrite'
 ): ExcelImportResult => {
   try {
-    const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
+    const workbook = XLSX.read(arrayBuffer, { type: 'array' });
     const parsedActivities = parseXlsxWorkbook(workbook);
     
     if (parsedActivities.length === 0) {
@@ -193,10 +226,10 @@ export const importActivitiesFromExcel = (
       parsedActivities.forEach((incoming) => {
         const isDuplicate = existingActivities.some(
           (existing) =>
-            existing.date === incoming.date &&
-            existing.startTime === incoming.startTime &&
-            existing.endTime === incoming.endTime &&
-            existing.description === incoming.description
+            normalizeDate(existing.date) === normalizeDate(incoming.date) &&
+            normalizeTime(existing.startTime) === normalizeTime(incoming.startTime) &&
+            normalizeTime(existing.endTime) === normalizeTime(incoming.endTime) &&
+            normalizeText(existing.description) === normalizeText(incoming.description)
         );
         
         if (isDuplicate) {

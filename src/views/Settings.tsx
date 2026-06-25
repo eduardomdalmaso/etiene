@@ -125,7 +125,7 @@ export const Settings: React.FC = () => {
     reader.onload = (evt) => {
       try {
         const buffer = evt.target?.result as ArrayBuffer;
-        const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
+        const workbook = XLSX.read(buffer, { type: 'array' });
         const activities = parseXlsxWorkbook(workbook);
         
         setParsedExcelActivities(activities);
