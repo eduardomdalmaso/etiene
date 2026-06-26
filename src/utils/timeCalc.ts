@@ -30,6 +30,34 @@ export const isHolidayOrWeekend = (dateStr: string): boolean => {
   return false;
 };
 
+// Helper to get workday limit in hours for a given date
+export const getWorkdayLimit = (dateStr: string): number => {
+  if (!dateStr) return 8.0; // fallback
+  
+  if (isHolidayOrWeekend(dateStr)) {
+    return 0;
+  }
+
+  const dateObj = new Date(dateStr + 'T12:00:00'); // Use midday to avoid timezone shifts
+  const dayOfWeek = dateObj.getDay(); // 0 = Sunday, 1 = Monday, ..., 5 = Friday, 6 = Saturday
+
+  // Read configurable values from localStorage
+  const limitMonThu = Number(localStorage.getItem('workdayHoursMonThu') || '9');
+  const limitFri = Number(localStorage.getItem('workdayHoursFri') || '8');
+
+  // Monday (1) to Thursday (4)
+  if (dayOfWeek >= 1 && dayOfWeek <= 4) {
+    return limitMonThu;
+  }
+  
+  // Friday (5)
+  if (dayOfWeek === 5) {
+    return limitFri;
+  }
+  
+  return 8.0; // fallback
+};
+
 // Helper to convert "HH:MM" string to minutes from start of day
 const timeToMinutes = (tStr: string): number => {
   const parts = tStr.split(':');
@@ -56,7 +84,7 @@ export const calculateHours = (
   dateStr: string,
   startTime: string,
   endTime: string,
-  workdayLimit: number = 8.0
+  workdayLimit?: number
 ): {
   totalMinutes: number;
   he60Minutes: number;
@@ -91,7 +119,8 @@ export const calculateHours = (
     he100Minutes = totalMinutes;
   } else {
     // Weekday: hours exceeding daily limit are HE 60%
-    const limitMinutes = workdayLimit * 60;
+    const limit = workdayLimit !== undefined ? workdayLimit : getWorkdayLimit(dateStr);
+    const limitMinutes = limit * 60;
     if (totalMinutes > limitMinutes) {
       he60Minutes = totalMinutes - limitMinutes;
     }

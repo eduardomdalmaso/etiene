@@ -13,6 +13,8 @@ export interface BackupData {
       role: string;
       client: string;
       workdayHours: number;
+      workdayHoursMonThu?: number;
+      workdayHoursFri?: number;
       weeklyHours: number;
       weekendHours: number;
       fetchHolidays: boolean;
@@ -38,6 +40,8 @@ export const generateBackupPayload = (): BackupData => {
         role: localStorage.getItem('role') || 'TÉCNICO DE MANUTENÇÃO',
         client: localStorage.getItem('client') || 'NESTLE VILA VELHA 1',
         workdayHours: Number(localStorage.getItem('workdayHours') || '8'),
+        workdayHoursMonThu: Number(localStorage.getItem('workdayHoursMonThu') || '9'),
+        workdayHoursFri: Number(localStorage.getItem('workdayHoursFri') || '8'),
         weeklyHours: Number(localStorage.getItem('weeklyHours') || '44'),
         weekendHours: Number(localStorage.getItem('weekendHours') || '0'),
         fetchHolidays: localStorage.getItem('fetchHolidays') !== 'false'
@@ -67,6 +71,8 @@ export const restoreBackupPayload = (payload: BackupData) => {
     if (settings.role) localStorage.setItem('role', settings.role);
     if (settings.client) localStorage.setItem('client', settings.client);
     if (settings.workdayHours !== undefined) localStorage.setItem('workdayHours', settings.workdayHours.toString());
+    if (settings.workdayHoursMonThu !== undefined) localStorage.setItem('workdayHoursMonThu', settings.workdayHoursMonThu.toString());
+    if (settings.workdayHoursFri !== undefined) localStorage.setItem('workdayHoursFri', settings.workdayHoursFri.toString());
     if (settings.weeklyHours !== undefined) localStorage.setItem('weeklyHours', settings.weeklyHours.toString());
     if (settings.weekendHours !== undefined) localStorage.setItem('weekendHours', settings.weekendHours.toString());
     if (settings.fetchHolidays !== undefined) localStorage.setItem('fetchHolidays', settings.fetchHolidays ? 'true' : 'false');

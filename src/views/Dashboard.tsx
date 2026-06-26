@@ -34,8 +34,7 @@ export const Dashboard: React.FC = () => {
           const { totalMinutes, he60Minutes, he100Minutes } = calculateHours(
             act.date,
             act.startTime,
-            act.endTime,
-            8.0 // workday limit
+            act.endTime
           );
           return {
             ...act,

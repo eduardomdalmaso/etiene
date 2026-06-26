@@ -70,8 +70,7 @@ export const Reports: React.FC = () => {
             const { totalMinutes, he60Minutes, he100Minutes } = calculateHours(
               act.date,
               act.startTime,
-              act.endTime,
-              8.0 // standard workday limit
+              act.endTime
             );
             return {
               ...act,

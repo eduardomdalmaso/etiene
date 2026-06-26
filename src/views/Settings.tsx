@@ -29,8 +29,14 @@ export const Settings: React.FC = () => {
   });
 
   // Parâmetros (backed by localStorage)
-  const [workdayHours, setWorkdayHours] = useState(() => {
+  const [workdayHours] = useState(() => {
     return Number(localStorage.getItem('workdayHours') || '8');
+  });
+  const [workdayHoursMonThu, setWorkdayHoursMonThu] = useState(() => {
+    return Number(localStorage.getItem('workdayHoursMonThu') || '9');
+  });
+  const [workdayHoursFri, setWorkdayHoursFri] = useState(() => {
+    return Number(localStorage.getItem('workdayHoursFri') || '8');
   });
   const [weeklyHours, setWeeklyHours] = useState(() => {
     return Number(localStorage.getItem('weeklyHours') || '44');
@@ -191,6 +197,8 @@ export const Settings: React.FC = () => {
     localStorage.setItem('role', role.trim().toUpperCase());
     localStorage.setItem('client', client.trim().toUpperCase());
     localStorage.setItem('workdayHours', workdayHours.toString());
+    localStorage.setItem('workdayHoursMonThu', workdayHoursMonThu.toString());
+    localStorage.setItem('workdayHoursFri', workdayHoursFri.toString());
     localStorage.setItem('weeklyHours', weeklyHours.toString());
     localStorage.setItem('weekendHours', weekendHours.toString());
     localStorage.setItem('fetchHolidays', fetchHolidays ? 'true' : 'false');
@@ -614,8 +622,12 @@ export const Settings: React.FC = () => {
               {activeModal === 'jornada' && (
                 <form onSubmit={(e) => { handleSaveSettings(e); setActiveModal(null); }} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                   <div className="form-group">
-                    <label className="form-label">JORNADA DIÁRIA PADRÃO (HORAS)</label>
-                    <input type="number" step="0.5" className="form-input" value={workdayHours} onChange={e => setWorkdayHours(Number(e.target.value))} required />
+                    <label className="form-label">JORNADA DE SEGUNDA A QUINTA (HORAS)</label>
+                    <input type="number" step="0.5" className="form-input" value={workdayHoursMonThu} onChange={e => setWorkdayHoursMonThu(Number(e.target.value))} required />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">JORNADA DE SEXTA-FEIRA (HORAS)</label>
+                    <input type="number" step="0.5" className="form-input" value={workdayHoursFri} onChange={e => setWorkdayHoursFri(Number(e.target.value))} required />
                   </div>
                   <div className="form-group">
                     <label className="form-label">LIMITE/META SEMANAL (HORAS)</label>
