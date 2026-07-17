@@ -40,6 +40,23 @@ export const Reports: React.FC = () => {
     return dateStr;
   };
 
+  const formatDateWithWeekday = (dateStr: string): string => {
+    if (!dateStr) return '';
+    const parts = dateStr.split('-');
+    if (parts.length === 3) {
+      const y = parseInt(parts[0], 10);
+      const m = parseInt(parts[1], 10) - 1;
+      const d = parseInt(parts[2], 10);
+      const date = new Date(y, m, d);
+      
+      const weekdays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+      const dayOfWeek = weekdays[date.getDay()];
+      
+      return `${dayOfWeek}, ${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+    return dateStr;
+  };
+
   // Load collaborator identity details dynamically from localStorage
   const collaborator = localStorage.getItem('collaborator') || 'ETIENE MANTOVANELLI';
   const role = localStorage.getItem('role') || 'TÉCNICO DE MANUTENÇÃO';
@@ -320,7 +337,7 @@ export const Reports: React.FC = () => {
             <tbody>
               {filtered.map((row, i) => (
                 <tr key={i} style={{ borderBottom: '1px solid var(--win-face)' }}>
-                  <td style={{ padding: '6px 8px', fontSize: '11px', textAlign: 'center' }}>{row.date}</td>
+                  <td style={{ padding: '6px 8px', fontSize: '11px', textAlign: 'center' }}>{formatDateWithWeekday(row.date)}</td>
                   <td style={{ padding: '6px 8px', fontSize: '11px', textAlign: 'center' }}>{row.startTime}</td>
                   <td style={{ padding: '6px 8px', fontSize: '11px', textAlign: 'center' }}>{row.endTime}</td>
                   <td style={{ padding: '6px 8px', fontSize: '11px', fontWeight: 'bold', textAlign: 'center' }}>{row.totalHours}</td>
@@ -448,7 +465,7 @@ export const Reports: React.FC = () => {
                     <tbody>
                       {filtered.map((act, i) => (
                         <tr key={i}>
-                          <td style={{ border: '1px solid #000', padding: '5px', fontSize: '9px', textAlign: 'center' }}>{act.date}</td>
+                          <td style={{ border: '1px solid #000', padding: '5px', fontSize: '9px', textAlign: 'center' }}>{formatDateWithWeekday(act.date)}</td>
                           <td style={{ border: '1px solid #000', padding: '5px', fontSize: '9px', textAlign: 'center' }}>{act.startTime}</td>
                           <td style={{ border: '1px solid #000', padding: '5px', fontSize: '9px', textAlign: 'center' }}>{act.endTime}</td>
                           <td style={{ border: '1px solid #000', padding: '5px', fontSize: '9px', textAlign: 'center', fontWeight: 'bold' }}>{act.totalHours}</td>
