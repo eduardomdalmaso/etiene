@@ -361,7 +361,7 @@ export const Reports: React.FC = () => {
 
       {/* Modal de Visualização de Impressão */}
       {showPreview && (
-        <div style={{
+        <div className="print-modal-overlay" style={{
           position: 'fixed',
           top: 0,
           left: 0,
@@ -374,7 +374,7 @@ export const Reports: React.FC = () => {
           alignItems: 'center',
           padding: '20px'
         }}>
-          <div className="win-window" style={{ width: '850px', height: '90%', display: 'flex', flexDirection: 'column' }}>
+          <div className="print-modal-window win-window" style={{ width: '850px', height: '90%', display: 'flex', flexDirection: 'column' }}>
             {/* Titlebar */}
             <div className="win-titlebar">
               <span className="win-titlebar-text">
@@ -387,7 +387,7 @@ export const Reports: React.FC = () => {
             </div>
 
             {/* Toolbar */}
-            <div style={{
+            <div className="print-modal-toolbar" style={{
               display: 'flex',
               gap: '8px',
               padding: '6px',
@@ -403,7 +403,7 @@ export const Reports: React.FC = () => {
             </div>
 
             {/* Viewport da Página de Impressão */}
-            <div className="win-inset" style={{
+            <div className="print-modal-viewport win-inset" style={{
               backgroundColor: '#525659', // Dark grey typical PDF viewer background
               display: 'flex',
               justifyContent: 'center',
@@ -418,23 +418,30 @@ export const Reports: React.FC = () => {
                 width: '100%',
                 maxWidth: '750px',
                 minHeight: '1050px',
-                padding: '40px',
-                boxShadow: '3px 3px 10px rgba(0,0,0,0.5)',
+                padding: filtered.length > 15 ? '15px' : '40px',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '24px',
+                gap: filtered.length > 15 ? '8px' : '24px',
                 fontFamily: 'Arial, sans-serif'
               }}>
                 {/* Header da Empresa */}
-                <div style={{ textAlign: 'center', borderBottom: '2px double #000', paddingBottom: '12px' }}>
-                  <h1 style={{ fontSize: '18px', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '1px' }}>
+                <div style={{ textAlign: 'center', borderBottom: '2px double #000', paddingBottom: filtered.length > 15 ? '4px' : '12px' }}>
+                  <h1 style={{ fontSize: filtered.length > 15 ? '14px' : '18px', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '1px', margin: '0 0 2px 0' }}>
                     Controle de Atividades - Técnicos
                   </h1>
-                  <span style={{ fontSize: '10px', color: '#666' }}>Sistema TempoTrack • Relatório Oficial de Prestação de Serviços</span>
+                  <span style={{ fontSize: '9px', color: '#666' }}>Sistema TempoTrack • Relatório Oficial de Prestação de Serviços</span>
                 </div>
 
                 {/* Info Metadados */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', fontSize: '11px', border: '1px solid #000', padding: '12px', backgroundColor: '#f9f9f9' }}>
+                <div style={{ 
+                  display: 'grid', 
+                  gridTemplateColumns: '1fr 1fr', 
+                  gap: filtered.length > 15 ? '4px' : '12px', 
+                  fontSize: filtered.length > 15 ? '9.5px' : '11px', 
+                  border: '1px solid #000', 
+                  padding: filtered.length > 15 ? '6px' : '12px', 
+                  backgroundColor: '#f9f9f9' 
+                }}>
                   <div>
                     <strong>COLABORADOR:</strong> {collaborator}<br />
                     <strong>FUNÇÃO:</strong> {role}<br />
@@ -449,30 +456,30 @@ export const Reports: React.FC = () => {
 
                 {/* Tabela de Dados Impressão */}
                 <div style={{ flex: 1 }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #000', fontSize: '10px' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #000', fontSize: filtered.length > 15 ? '8.5px' : '10px' }}>
                     <thead>
                       <tr style={{ backgroundColor: '#eaeaea' }}>
-                        <th style={{ border: '1px solid #000', padding: '6px', fontWeight: 'bold', width: '70px', fontSize: '10px', textAlign: 'center' }}>Dia</th>
-                        <th style={{ border: '1px solid #000', padding: '6px', fontWeight: 'bold', width: '50px', fontSize: '10px', textAlign: 'center' }}>Início</th>
-                        <th style={{ border: '1px solid #000', padding: '6px', fontWeight: 'bold', width: '50px', fontSize: '10px', textAlign: 'center' }}>Término</th>
-                        <th style={{ border: '1px solid #000', padding: '6px', fontWeight: 'bold', width: '65px', fontSize: '10px', textAlign: 'center' }}>Tot. Hrs</th>
-                        <th style={{ border: '1px solid #000', padding: '6px', fontWeight: 'bold', width: '55px', fontSize: '10px', textAlign: 'center' }}>HE 60%</th>
-                        <th style={{ border: '1px solid #000', padding: '6px', fontWeight: 'bold', width: '55px', fontSize: '10px', textAlign: 'center' }}>HE 100%</th>
-                        <th style={{ border: '1px solid #000', padding: '6px', fontWeight: 'bold', fontSize: '10px' }}>Descrição das Atividades Realizadas</th>
-                        <th style={{ border: '1px solid #000', padding: '6px', fontWeight: 'bold', width: '100px', fontSize: '10px' }}>Observação</th>
+                        <th style={{ border: '1px solid #000', padding: filtered.length > 15 ? '3px 2px' : '6px', fontWeight: 'bold', width: filtered.length > 15 ? '60px' : '70px', fontSize: filtered.length > 15 ? '8.5px' : '10px', textAlign: 'center' }}>Dia</th>
+                        <th style={{ border: '1px solid #000', padding: filtered.length > 15 ? '3px 2px' : '6px', fontWeight: 'bold', width: filtered.length > 15 ? '40px' : '50px', fontSize: filtered.length > 15 ? '8.5px' : '10px', textAlign: 'center' }}>Início</th>
+                        <th style={{ border: '1px solid #000', padding: filtered.length > 15 ? '3px 2px' : '6px', fontWeight: 'bold', width: filtered.length > 15 ? '40px' : '50px', fontSize: filtered.length > 15 ? '8.5px' : '10px', textAlign: 'center' }}>Término</th>
+                        <th style={{ border: '1px solid #000', padding: filtered.length > 15 ? '3px 2px' : '6px', fontWeight: 'bold', width: filtered.length > 15 ? '50px' : '65px', fontSize: filtered.length > 15 ? '8.5px' : '10px', textAlign: 'center' }}>Tot. Hrs</th>
+                        <th style={{ border: '1px solid #000', padding: filtered.length > 15 ? '3px 2px' : '6px', fontWeight: 'bold', width: filtered.length > 15 ? '45px' : '55px', fontSize: filtered.length > 15 ? '8.5px' : '10px', textAlign: 'center' }}>HE 60%</th>
+                        <th style={{ border: '1px solid #000', padding: filtered.length > 15 ? '3px 2px' : '6px', fontWeight: 'bold', width: filtered.length > 15 ? '45px' : '55px', fontSize: filtered.length > 15 ? '8.5px' : '10px', textAlign: 'center' }}>HE 100%</th>
+                        <th style={{ border: '1px solid #000', padding: filtered.length > 15 ? '3px 2px' : '6px', fontWeight: 'bold', fontSize: filtered.length > 15 ? '8.5px' : '10px' }}>Descrição das Atividades Realizadas</th>
+                        <th style={{ border: '1px solid #000', padding: filtered.length > 15 ? '3px 2px' : '6px', fontWeight: 'bold', width: filtered.length > 15 ? '80px' : '100px', fontSize: filtered.length > 15 ? '8.5px' : '10px' }}>Observação</th>
                       </tr>
                     </thead>
                     <tbody>
                       {filtered.map((act, i) => (
                         <tr key={i}>
-                          <td style={{ border: '1px solid #000', padding: '5px', fontSize: '9px', textAlign: 'center' }}>{formatDateWithWeekday(act.date)}</td>
-                          <td style={{ border: '1px solid #000', padding: '5px', fontSize: '9px', textAlign: 'center' }}>{act.startTime}</td>
-                          <td style={{ border: '1px solid #000', padding: '5px', fontSize: '9px', textAlign: 'center' }}>{act.endTime}</td>
-                          <td style={{ border: '1px solid #000', padding: '5px', fontSize: '9px', textAlign: 'center', fontWeight: 'bold' }}>{act.totalHours}</td>
-                          <td style={{ border: '1px solid #000', padding: '5px', fontSize: '9px', textAlign: 'center' }}>{act.he60 || '-'}</td>
-                          <td style={{ border: '1px solid #000', padding: '5px', fontSize: '9px', textAlign: 'center' }}>{act.he100 || '-'}</td>
-                          <td style={{ border: '1px solid #000', padding: '5px', fontSize: '9px' }}>{act.description}</td>
-                          <td style={{ border: '1px solid #000', padding: '5px', fontSize: '9px', fontStyle: 'italic' }}>{act.observation || '-'}</td>
+                          <td style={{ border: '1px solid #000', padding: filtered.length > 15 ? '2px 3px' : '5px', fontSize: filtered.length > 15 ? '8px' : '9px', textAlign: 'center' }}>{formatDateWithWeekday(act.date)}</td>
+                          <td style={{ border: '1px solid #000', padding: filtered.length > 15 ? '2px 3px' : '5px', fontSize: filtered.length > 15 ? '8px' : '9px', textAlign: 'center' }}>{act.startTime}</td>
+                          <td style={{ border: '1px solid #000', padding: filtered.length > 15 ? '2px 3px' : '5px', fontSize: filtered.length > 15 ? '8px' : '9px', textAlign: 'center' }}>{act.endTime}</td>
+                          <td style={{ border: '1px solid #000', padding: filtered.length > 15 ? '2px 3px' : '5px', fontSize: filtered.length > 15 ? '8px' : '9px', textAlign: 'center', fontWeight: 'bold' }}>{act.totalHours}</td>
+                          <td style={{ border: '1px solid #000', padding: filtered.length > 15 ? '2px 3px' : '5px', fontSize: filtered.length > 15 ? '8px' : '9px', textAlign: 'center' }}>{act.he60 || '-'}</td>
+                          <td style={{ border: '1px solid #000', padding: filtered.length > 15 ? '2px 3px' : '5px', fontSize: filtered.length > 15 ? '8px' : '9px', textAlign: 'center' }}>{act.he100 || '-'}</td>
+                          <td style={{ border: '1px solid #000', padding: filtered.length > 15 ? '2px 3px' : '5px', fontSize: filtered.length > 15 ? '8px' : '9px', lineHeight: 1.1 }}>{act.description}</td>
+                          <td style={{ border: '1px solid #000', padding: filtered.length > 15 ? '2px 3px' : '5px', fontSize: filtered.length > 15 ? '8px' : '9px', fontStyle: 'italic', lineHeight: 1.1 }}>{act.observation || '-'}</td>
                         </tr>
                       ))}
                       {filtered.length === 0 && (
@@ -489,11 +496,11 @@ export const Reports: React.FC = () => {
                 {/* Resumo Consolidado Rodapé */}
                 <div style={{
                   border: '1px solid #000',
-                  padding: '12px',
+                  padding: filtered.length > 15 ? '6px 10px' : '12px',
                   backgroundColor: '#f5f5f5',
                   display: 'flex',
                   justifyContent: 'space-between',
-                  fontSize: '11px'
+                  fontSize: filtered.length > 15 ? '9.5px' : '11px'
                 }}>
                   <div>
                     <strong>Total de Dias Úteis:</strong> {uniqueDays} dias ativos
@@ -507,21 +514,21 @@ export const Reports: React.FC = () => {
 
                 {/* Bloco de Assinaturas */}
                 <div style={{
-                  marginTop: '40px',
+                  marginTop: filtered.length > 15 ? '8px' : '40px',
                   display: 'grid',
                   gridTemplateColumns: '1fr 1fr',
-                  gap: '40px',
+                  gap: filtered.length > 15 ? '15px' : '40px',
                   textAlign: 'center',
-                  fontSize: '11px'
+                  fontSize: filtered.length > 15 ? '9.5px' : '11px'
                 }}>
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                    <div style={{ borderTop: '1px solid #000', width: '220px', marginTop: '40px', paddingTop: '6px' }}>
+                    <div style={{ borderTop: '1px solid #000', width: '220px', marginTop: filtered.length > 15 ? '12px' : '40px', paddingTop: '6px' }}>
                       <strong>{collaborator}</strong>
                     </div>
                     <span>{role}</span>
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                    <div style={{ borderTop: '1px solid #000', width: '220px', marginTop: '40px', paddingTop: '6px' }}>
+                    <div style={{ borderTop: '1px solid #000', width: '220px', marginTop: filtered.length > 15 ? '12px' : '40px', paddingTop: '6px' }}>
                       <strong>RESPONSÁVEL {client}</strong>
                     </div>
                     <span>Assinatura e Carimbo</span>
