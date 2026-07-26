@@ -521,17 +521,21 @@ export const Reports: React.FC = () => {
                   textAlign: 'center',
                   fontSize: filtered.length > 15 ? '9.5px' : '11px'
                 }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                    <div style={{ borderTop: '1px solid #000', width: '220px', marginTop: filtered.length > 15 ? '25px' : '40px', paddingTop: '6px' }}>
-                      <strong>{collaborator}</strong>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '220px' }}>
+                      <div style={{ borderTop: '1px solid #000', width: '100%', marginTop: filtered.length > 15 ? '25px' : '40px', paddingTop: '6px' }}>
+                        <strong>{collaborator}</strong>
+                      </div>
+                      <span>{role}</span>
                     </div>
-                    <span>{role}</span>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                    <div style={{ borderTop: '1px solid #000', width: '220px', marginTop: filtered.length > 15 ? '25px' : '40px', paddingTop: '6px' }}>
-                      <strong>RESPONSÁVEL {client}</strong>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '220px' }}>
+                      <div style={{ borderTop: '1px solid #000', width: '100%', marginTop: filtered.length > 15 ? '25px' : '40px', paddingTop: '6px' }}>
+                        <strong>RESPONSÁVEL {client}</strong>
+                      </div>
+                      <span>Assinatura e Carimbo</span>
                     </div>
-                    <span>Assinatura e Carimbo</span>
                   </div>
                 </div>
               </div>
