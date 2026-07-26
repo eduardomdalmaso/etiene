@@ -430,6 +430,28 @@ input[type="checkbox"]:checked::after {
 
 /* Regras para Impressão / Salvar PDF */
 @media print {
+  /* Reseta o fundo verde-azulado (teal) da área de trabalho do Windows */
+  body {
+    background-color: white !important;
+    background: white !important;
+    color: black !important;
+  }
+
+  /* Reseta grids e flexbox do layout para expandir em 100% na folha */
+  .app-container,
+  .main-content,
+  .main-content > .win-inset {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: none !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
   /* 1. Oculta tudo que não faz parte do documento impresso (Sidebar, Painéis de filtro, etc.) */
   .sidebar,
   .main-content header,
