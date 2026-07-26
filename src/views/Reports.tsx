@@ -514,7 +514,7 @@ export const Reports: React.FC = () => {
 
                 {/* Bloco de Assinaturas */}
                 <div style={{
-                  marginTop: filtered.length > 15 ? '8px' : '40px',
+                  marginTop: filtered.length > 15 ? '30px' : '40px',
                   display: 'grid',
                   gridTemplateColumns: '1fr 1fr',
                   gap: filtered.length > 15 ? '15px' : '40px',
@@ -522,13 +522,13 @@ export const Reports: React.FC = () => {
                   fontSize: filtered.length > 15 ? '9.5px' : '11px'
                 }}>
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                    <div style={{ borderTop: '1px solid #000', width: '220px', marginTop: filtered.length > 15 ? '12px' : '40px', paddingTop: '6px' }}>
+                    <div style={{ borderTop: '1px solid #000', width: '220px', marginTop: filtered.length > 15 ? '25px' : '40px', paddingTop: '6px' }}>
                       <strong>{collaborator}</strong>
                     </div>
                     <span>{role}</span>
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                    <div style={{ borderTop: '1px solid #000', width: '220px', marginTop: filtered.length > 15 ? '12px' : '40px', paddingTop: '6px' }}>
+                    <div style={{ borderTop: '1px solid #000', width: '220px', marginTop: filtered.length > 15 ? '25px' : '40px', paddingTop: '6px' }}>
                       <strong>RESPONSÁVEL {client}</strong>
                     </div>
                     <span>Assinatura e Carimbo</span>
