@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Calendar } from 'lucide-react';
+import { normalizeDateInput } from '../utils/timeCalc';
 
 interface DatePickerProps {
   value: string; // Formato: YYYY-MM-DD
@@ -18,7 +19,8 @@ export const DatePicker: React.FC<DatePickerProps> = ({ value, onChange, require
 
   // Analisa o valor inicial ou usa a data atual
   const parseDate = (val: string) => {
-    const parts = val.split('-');
+    const normalized = normalizeDateInput(val) || val;
+    const parts = normalized.split('-');
     if (parts.length === 3) {
       const y = parseInt(parts[0], 10);
       const m = parseInt(parts[1], 10) - 1; // 0-indexed
@@ -114,6 +116,12 @@ export const DatePicker: React.FC<DatePickerProps> = ({ value, onChange, require
         placeholder="AAAA-MM-DD"
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onBlur={(e) => {
+          const normalized = normalizeDateInput(e.target.value);
+          if (normalized && normalized !== e.target.value) {
+            onChange(normalized);
+          }
+        }}
         required={required}
         style={{ flex: 1, paddingRight: '32px' }}
       />

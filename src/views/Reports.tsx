@@ -1,8 +1,12 @@
 import React, { useState } from 'react';
-import { FileText, Table, X, Printer, Download } from 'lucide-react';
+import { FileText, Table } from 'lucide-react';
 import { DatePicker } from '../components/DatePicker';
+import { EnrichedReportActivity, ReportPrintPreviewModal } from '../components/ReportPrintPreviewModal';
 import { calculateHours, minutesToTimeStr } from '../utils/timeCalc';
 import { useMessageBox } from '../contexts/MessageBoxContext';
+import { getActivities, getSetting } from '../utils/database';
+import { getClients } from '../utils/invoicesDb';
+import { readUiState, UI_KEYS, writeUiState } from '../utils/uiState';
 
 interface Activity {
   id: number;
@@ -13,111 +17,91 @@ interface Activity {
   observation: string;
 }
 
+const MONTH_NAMES = [
+  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
+];
+
+const formatDateBR = (dateStr: string): string => {
+  if (!dateStr) return '';
+  const parts = dateStr.split('-');
+  return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : dateStr;
+};
+
+const formatDateWithWeekday = (dateStr: string): string => {
+  if (!dateStr) return '';
+  const parts = dateStr.split('-');
+  if (parts.length !== 3) return dateStr;
+  const date = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+  const weekdays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+  return `${weekdays[date.getDay()]}, ${parts[2]}/${parts[1]}/${parts[0]}`;
+};
+
+const timeToHours = (tStr: string): number => {
+  if (!tStr) return 0;
+  const parts = tStr.split(':');
+  return parts.length === 2 ? parseInt(parts[0], 10) + parseInt(parts[1], 10) / 60 : 0;
+};
+
+const getMonthName = (mStr: string): string => MONTH_NAMES[parseInt(mStr, 10) - 1] || '';
+
 export const Reports: React.FC = () => {
   const { showMessage } = useMessageBox();
-  const [selectedMonth, setSelectedMonth] = useState('6'); // Default to June
-  const [selectedYear, setSelectedYear] = useState('2026');
+  const [selectedMonth, setSelectedMonth] = useState(() => readUiState<string>(UI_KEYS.reportsSelectedMonth, String(new Date().getMonth() + 1)));
+  const [selectedYear, setSelectedYear] = useState(() => readUiState<string>(UI_KEYS.reportsSelectedYear, String(new Date().getFullYear())));
   const [isExporting, setIsExporting] = useState<string | null>(null);
   const [showPreview, setShowPreview] = useState(false);
-  const [filterType, setFilterType] = useState<'monthly' | 'custom'>('monthly');
+  const [filterType, setFilterType] = useState<'monthly' | 'custom'>(() => readUiState<'monthly' | 'custom'>(UI_KEYS.reportsFilterType, 'monthly'));
   const [startDate, setStartDate] = useState(() => {
     const today = new Date();
-    const formatNumber = (num: number) => num.toString().padStart(2, '0');
-    return `${today.getFullYear()}-${formatNumber(today.getMonth() + 1)}-01`;
+    const fallback = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-01`;
+    return readUiState<string>(UI_KEYS.reportsStartDate, fallback);
   });
   const [endDate, setEndDate] = useState(() => {
     const today = new Date();
-    const formatNumber = (num: number) => num.toString().padStart(2, '0');
-    return `${today.getFullYear()}-${formatNumber(today.getMonth() + 1)}-${formatNumber(today.getDate())}`;
+    const fallback = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    return readUiState<string>(UI_KEYS.reportsEndDate, fallback);
   });
 
-  const formatDateBR = (dateStr: string): string => {
-    if (!dateStr) return '';
-    const parts = dateStr.split('-');
-    if (parts.length === 3) {
-      return `${parts[2]}/${parts[1]}/${parts[0]}`;
-    }
-    return dateStr;
-  };
+  const clients = getClients();
+  const [selectedClientId, setSelectedClientId] = useState<string>(() =>
+    clients.length === 1 ? String(clients[0].id) : ''
+  );
+  const selectedClient = selectedClientId ? clients.find(c => String(c.id) === selectedClientId) : undefined;
+  const collaborator = getSetting('collaborator', 'TRACKTEMPO');
+  const role = getSetting('role', 'TÉCNICO DE MANUTENÇÃO');
+  const client = selectedClient?.shortName || selectedClient?.name || getSetting('client', '-');
 
-  const formatDateWithWeekday = (dateStr: string): string => {
-    if (!dateStr) return '';
-    const parts = dateStr.split('-');
-    if (parts.length === 3) {
-      const y = parseInt(parts[0], 10);
-      const m = parseInt(parts[1], 10) - 1;
-      const d = parseInt(parts[2], 10);
-      const date = new Date(y, m, d);
-      
-      const weekdays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-      const dayOfWeek = weekdays[date.getDay()];
-      
-      return `${dayOfWeek}, ${parts[2]}/${parts[1]}/${parts[0]}`;
-    }
-    return dateStr;
-  };
-
-  // Load collaborator identity details dynamically from localStorage
-  const collaborator = localStorage.getItem('collaborator') || 'ETIENE MANTOVANELLI';
-  const role = localStorage.getItem('role') || 'TÉCNICO DE MANUTENÇÃO';
-  const client = localStorage.getItem('client') || 'NESTLE VILA VELHA 1';
-
-  // Load activities from localStorage and enrich them dynamically
-  const getFilteredActivities = () => {
+  const getFilteredActivities = (): EnrichedReportActivity[] => {
     try {
-      const saved = localStorage.getItem('activities');
-      if (saved) {
-        const list: Activity[] = JSON.parse(saved);
-        return list
-          .filter(act => {
-            if (filterType === 'monthly') {
-              const dateParts = act.date.split('-');
-              if (dateParts.length === 3) {
-                const y = dateParts[0];
-                const m = parseInt(dateParts[1], 10).toString();
-                return y === selectedYear && m === selectedMonth;
-              }
-              return false;
-            } else {
-              return act.date >= startDate && act.date <= endDate;
-            }
-          })
-          .sort((a, b) => a.date.localeCompare(b.date))
-          .map(act => {
-            const { totalMinutes, he60Minutes, he100Minutes } = calculateHours(
-              act.date,
-              act.startTime,
-              act.endTime
-            );
-            return {
-              ...act,
-              totalHours: minutesToTimeStr(totalMinutes),
-              he60: minutesToTimeStr(he60Minutes) === '00:00' ? '' : minutesToTimeStr(he60Minutes),
-              he100: minutesToTimeStr(he100Minutes) === '00:00' ? '' : minutesToTimeStr(he100Minutes)
-            };
-          });
-      }
+      const list: Activity[] = getActivities();
+      return list
+        .filter(act => {
+          if (filterType === 'monthly') {
+            const parts = act.date.split('-');
+            return parts.length === 3 && parts[0] === selectedYear && parseInt(parts[1], 10).toString() === selectedMonth;
+          }
+          return act.date >= startDate && act.date <= endDate;
+        })
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .map(act => {
+          const { totalMinutes, he60Minutes, he100Minutes } = calculateHours(act.date, act.startTime, act.endTime);
+          const he60 = minutesToTimeStr(he60Minutes);
+          const he100 = minutesToTimeStr(he100Minutes);
+          return {
+            ...act,
+            totalHours: minutesToTimeStr(totalMinutes),
+            he60: he60 === '00:00' ? '' : he60,
+            he100: he100 === '00:00' ? '' : he100,
+          };
+        });
     } catch (e) {
       console.error(e);
+      return [];
     }
-    return [];
   };
 
   const filtered = getFilteredActivities();
-
-  // Helper to convert "HH:MM" to decimal hours
-  const timeToHours = (tStr: string): number => {
-    if (!tStr) return 0;
-    const parts = tStr.split(':');
-    if (parts.length === 2) {
-      const h = parseInt(parts[0], 10);
-      const m = parseInt(parts[1], 10);
-      return h + m / 60;
-    }
-    return 0;
-  };
-
-  // Compute sums
   const uniqueDays = new Set(filtered.map(a => a.date)).size;
   const sumTotalHours = filtered.reduce((sum, act) => sum + timeToHours(act.totalHours), 0);
   const sumHe60 = filtered.reduce((sum, act) => sum + timeToHours(act.he60), 0);
@@ -127,52 +111,34 @@ export const Reports: React.FC = () => {
     setIsExporting('csv');
     setTimeout(async () => {
       setIsExporting(null);
-      // Generate CSV file content
-      let csvContent = '\uFEFF'; // Add UTF-8 BOM
-      csvContent += `COLABORADOR;${collaborator}\n`;
-      csvContent += `FUNÇÃO;${role}\n`;
-      csvContent += `CLIENTE;${client}\n`;
-      const periodLabel = filterType === 'monthly' 
-        ? `MÊS ${selectedMonth}/${selectedYear}` 
-        : `${formatDateBR(startDate)} a ${formatDateBR(endDate)}`;
-      csvContent += `PERÍODO;${periodLabel}\n\n`;
+      const periodLabel = filterType === 'monthly' ? `MÊS ${selectedMonth}/${selectedYear}` : `${formatDateBR(startDate)} a ${formatDateBR(endDate)}`;
+      let csvContent = `\uFEFFCOLABORADOR;${collaborator}\nFUNÇÃO;${role}\nCLIENTE;${client}\nPERÍODO;${periodLabel}\n\n`;
       csvContent += 'DIA;INICIO;TÉRMINO;TOTAL DE HORAS;HE 60%;HE 100%;DESCRIÇÃO;OBSERVAÇÃO\n';
-      
       filtered.forEach(act => {
         csvContent += `${act.date};${act.startTime};${act.endTime};${act.totalHours};${act.he60 || '00:00'};${act.he100 || '00:00'};"${act.description.replace(/"/g, '""')}";"${act.observation.replace(/"/g, '""')}"\n`;
       });
-      
-      const fileSuffix = filterType === 'monthly' 
-        ? `${selectedYear}_${selectedMonth.padStart(2, '0')}` 
-        : `${startDate}_ate_${endDate}`;
+
+      const fileSuffix = filterType === 'monthly' ? `${selectedYear}_${selectedMonth.padStart(2, '0')}` : `${startDate}_ate_${endDate}`;
       const fileName = `RELATORIO_ATIVIDADES_${fileSuffix}.csv`;
 
-      // Check if inside Tauri
       if ((window as any).__TAURI_INTERNALS__) {
         try {
           const { invoke } = await import('@tauri-apps/api/core');
-          const savedPath = await invoke<string>('save_file_dialog', {
-            defaultName: fileName,
-            content: csvContent
-          });
+          const savedPath = await invoke<string>('save_file_dialog', { defaultName: fileName, content: csvContent });
           showMessage(`Planilha CSV exportada com sucesso!\nSalvo em: ${savedPath}`, 'info', 'Exportar CSV');
         } catch (err) {
-          if (err !== 'CANCELLED') {
-            showMessage(`Erro ao salvar arquivo: ${err}`, 'error', 'Exportar CSV');
-          }
+          if (err !== 'CANCELLED') showMessage(`Erro ao salvar arquivo: ${err}`, 'error', 'Exportar CSV');
         }
       } else {
-        // Trigger browser download fallback
         const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
-        link.setAttribute('href', url);
-        link.setAttribute('download', fileName);
+        link.href = url;
+        link.download = fileName;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
         URL.revokeObjectURL(url);
-        
         showMessage(`Planilha CSV exportada com sucesso!\nSalvo como: ${fileName}`, 'info', 'Exportar CSV');
       }
     }, 1000);
@@ -186,17 +152,11 @@ export const Reports: React.FC = () => {
     }, 500);
   };
 
-  const getMonthName = (mStr: string): string => {
-    const names = [
-      'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
-      'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
-    ];
-    const idx = parseInt(mStr, 10) - 1;
-    return names[idx] || '';
-  };
+  const periodTitle = filterType === 'monthly' ? `${getMonthName(selectedMonth)}/${selectedYear}` : `${formatDateBR(startDate)} a ${formatDateBR(endDate)}`;
+  const periodMetadataLabel = filterType === 'monthly' ? `${getMonthName(selectedMonth)} de ${selectedYear}` : `${formatDateBR(startDate)} a ${formatDateBR(endDate)}`;
 
   return (
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
       <header>
         <h2 style={{ fontSize: '1.75rem', fontWeight: 800 }}>Relatórios</h2>
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginTop: '0.25rem' }}>
@@ -204,39 +164,35 @@ export const Reports: React.FC = () => {
         </p>
       </header>
 
-      {/* Filtros e Exportadores */}
-      <div className="glass-panel" style={{ padding: '1.5rem', display: 'flex', flexWrap: 'wrap', gap: '1.5rem', alignItems: 'end', justifyContent: 'space-between' }}>
+      <div className="glass-panel" style={{ padding: '0.75rem', display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'end', justifyContent: 'space-between', marginBottom: 0 }}>
         <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'end' }}>
           <div className="form-group" style={{ marginBottom: 0, width: '130px' }}>
             <label className="form-label">TIPO DE FILTRO</label>
-            <select className="form-input" value={filterType} onChange={e => setFilterType(e.target.value as 'monthly' | 'custom')}>
+            <select className="form-input" value={filterType} onChange={e => { const v = e.target.value as 'monthly' | 'custom'; setFilterType(v); writeUiState(UI_KEYS.reportsFilterType, v); }}>
               <option value="monthly">Mensal</option>
               <option value="custom">Personalizado</option>
             </select>
           </div>
-          
+          {clients.length > 0 && (
+            <div className="form-group" style={{ marginBottom: 0, width: '150px' }}>
+              <label className="form-label">CLIENTE</label>
+              <select className="form-input" value={selectedClientId} onChange={e => setSelectedClientId(e.target.value)}>
+                <option value="">(Todos)</option>
+                {clients.map(c => <option key={c.id} value={String(c.id)}>{c.shortName || c.name}</option>)}
+              </select>
+            </div>
+          )}
           {filterType === 'monthly' ? (
             <>
               <div className="form-group" style={{ marginBottom: 0, width: '130px' }}>
                 <label className="form-label">MÊS</label>
-                <select className="form-input" value={selectedMonth} onChange={e => setSelectedMonth(e.target.value)}>
-                  <option value="1">Janeiro</option>
-                  <option value="2">Fevereiro</option>
-                  <option value="3">Março</option>
-                  <option value="4">Abril</option>
-                  <option value="5">Maio</option>
-                  <option value="6">Junho</option>
-                  <option value="7">Julho</option>
-                  <option value="8">Agosto</option>
-                  <option value="9">Setembro</option>
-                  <option value="10">Outubro</option>
-                  <option value="11">Novembro</option>
-                  <option value="12">Dezembro</option>
+                <select className="form-input" value={selectedMonth} onChange={e => { setSelectedMonth(e.target.value); writeUiState(UI_KEYS.reportsSelectedMonth, e.target.value); }}>
+                  {MONTH_NAMES.map((name, idx) => <option key={name} value={String(idx + 1)}>{name}</option>)}
                 </select>
               </div>
               <div className="form-group" style={{ marginBottom: 0, width: '130px' }}>
                 <label className="form-label">ANO</label>
-                <select className="form-input" value={selectedYear} onChange={e => setSelectedYear(e.target.value)}>
+                <select className="form-input" value={selectedYear} onChange={e => { setSelectedYear(e.target.value); writeUiState(UI_KEYS.reportsSelectedYear, e.target.value); }}>
                   <option value="2025">2025</option>
                   <option value="2026">2026</option>
                   <option value="2027">2027</option>
@@ -247,80 +203,55 @@ export const Reports: React.FC = () => {
             <>
               <div className="form-group" style={{ marginBottom: 0, width: '130px' }}>
                 <label className="form-label">DE</label>
-                <DatePicker value={startDate} onChange={setStartDate} required />
+                <DatePicker value={startDate} onChange={v => { setStartDate(v); writeUiState(UI_KEYS.reportsStartDate, v); }} required />
               </div>
               <div className="form-group" style={{ marginBottom: 0, width: '130px' }}>
                 <label className="form-label">ATÉ</label>
-                <DatePicker value={endDate} onChange={setEndDate} required />
+                <DatePicker value={endDate} onChange={v => { setEndDate(v); writeUiState(UI_KEYS.reportsEndDate, v); }} required />
               </div>
             </>
           )}
         </div>
 
         <div style={{ display: 'flex', gap: '1rem' }}>
-          <button 
-            className="btn btn-secondary" 
-            onClick={handleExportCSV} 
-            disabled={isExporting !== null}
-            style={{ minWidth: '150px' }}
-          >
+          <button className="btn btn-secondary" onClick={handleExportCSV} disabled={isExporting !== null} style={{ minWidth: '150px' }}>
             <Table size={18} />
             {isExporting === 'csv' ? 'Exportando...' : 'Exportar CSV (Excel)'}
           </button>
-          <button 
-            className="btn" 
-            onClick={() => setShowPreview(true)} 
-            disabled={isExporting !== null}
-            style={{ minWidth: '150px' }}
-          >
+          <button className="btn" onClick={() => setShowPreview(true)} disabled={isExporting !== null} style={{ minWidth: '150px' }}>
             <FileText size={18} />
             Visualizar PDF
           </button>
         </div>
       </div>
 
-      {/* Visualização de Resumo do Relatório */}
-      <div className="glass-panel" style={{ padding: '2rem', display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', borderBottom: '1px solid var(--border-glass)', paddingBottom: '1rem' }}>
+      <div className="glass-panel" style={{ padding: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.75rem', marginBottom: 0 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', borderBottom: '1px solid var(--border-glass)', paddingBottom: '0.5rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3 style={{ fontSize: '1.2rem', fontWeight: 700 }}>
-              Resumo de Horas - {filterType === 'monthly' ? `${getMonthName(selectedMonth)} / ${selectedYear}` : `${formatDateBR(startDate)} a ${formatDateBR(endDate)}`}
-            </h3>
+            <h3 style={{ fontSize: '1.2rem', fontWeight: 700 }}>Resumo de Horas - {periodTitle}</h3>
             <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>CLIENTE: {client}</span>
           </div>
           <span style={{ fontSize: '10px', color: 'var(--text-secondary)' }}>TÉCNICO: {collaborator}</span>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            <span style={{ fontSize: '11px', fontWeight: 'bold', color: '#000' }}>Dias Trabalhados</span>
-            <div className="win-inset" style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', height: '40px', background: '#fff' }}>
-              <span style={{ fontSize: '1.35rem', fontWeight: 800, color: '#000' }}>{uniqueDays} dias</span>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.5rem' }}>
+          {[
+            { label: 'Dias Trabalhados', value: `${uniqueDays} dias`, color: '#000' },
+            { label: 'Total Horas Realizadas', value: `${sumTotalHours.toFixed(1)}h`, color: 'var(--color-primary)' },
+            { label: 'HE 60% Acumuladas', value: `${sumHe60.toFixed(1)}h`, color: 'var(--color-warning)' },
+            { label: 'HE 100% Acumuladas', value: `${sumHe100.toFixed(1)}h`, color: 'var(--color-error)' },
+          ].map(card => (
+            <div key={card.label} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <span style={{ fontSize: '11px', fontWeight: 'bold', color: '#000' }}>{card.label}</span>
+              <div className="win-inset" style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', height: '40px', background: '#fff' }}>
+                <span style={{ fontSize: '1.35rem', fontWeight: 800, color: card.color }}>{card.value}</span>
+              </div>
             </div>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            <span style={{ fontSize: '11px', fontWeight: 'bold', color: '#000' }}>Total Horas Realizadas</span>
-            <div className="win-inset" style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', height: '40px', background: '#fff' }}>
-              <span style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--color-primary)' }}>{sumTotalHours.toFixed(1)}h</span>
-            </div>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            <span style={{ fontSize: '11px', fontWeight: 'bold', color: '#000' }}>HE 60% Acumuladas</span>
-            <div className="win-inset" style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', height: '40px', background: '#fff' }}>
-              <span style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--color-warning)' }}>{sumHe60.toFixed(1)}h</span>
-            </div>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            <span style={{ fontSize: '11px', fontWeight: 'bold', color: '#000' }}>HE 100% Acumuladas</span>
-            <div className="win-inset" style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', height: '40px', background: '#fff' }}>
-              <span style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--color-error)' }}>{sumHe100.toFixed(1)}h</span>
-            </div>
-          </div>
+          ))}
         </div>
 
-        {/* Tabela de Amostra */}
-        <div style={{ marginTop: '1rem' }}>
-          <h4 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '1rem' }}>Lista de Atividades do Período ({filtered.length} registros)</h4>
+        <div style={{ marginTop: '0.25rem' }}>
+          <h4 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '0.5rem' }}>Lista de Atividades do Período ({filtered.length} registros)</h4>
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
             <thead>
               <tr>
@@ -359,189 +290,23 @@ export const Reports: React.FC = () => {
         </div>
       </div>
 
-      {/* Modal de Visualização de Impressão */}
       {showPreview && (
-        <div className="print-modal-overlay" style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          width: '100vw',
-          height: '100vh',
-          backgroundColor: 'rgba(0,0,0,0.5)',
-          zIndex: 99999,
-          display: 'flex',
-          justifyContent: 'center',
-          alignItems: 'center',
-          padding: '20px'
-        }}>
-          <div className="print-modal-window win-window" style={{ width: '850px', height: '90%', display: 'flex', flexDirection: 'column' }}>
-            {/* Titlebar */}
-            <div className="win-titlebar">
-              <span className="win-titlebar-text">
-                <Printer size={12} style={{ marginRight: '4px' }} />
-                Visualização de Impressão - Relatório {filterType === 'monthly' ? `${getMonthName(selectedMonth)}/${selectedYear}` : `${formatDateBR(startDate)} a ${formatDateBR(endDate)}`}
-              </span>
-              <div className="win-titlebar-controls">
-                <button className="win-titlebar-btn" style={{ fontWeight: 800 }} onClick={() => setShowPreview(false)}>X</button>
-              </div>
-            </div>
-
-            {/* Toolbar */}
-            <div className="print-modal-toolbar" style={{
-              display: 'flex',
-              gap: '8px',
-              padding: '6px',
-              borderBottom: '2px solid var(--win-shadow-light)',
-              background: 'var(--win-face)'
-            }}>
-              <button className="btn" onClick={handleExportPDF} disabled={isExporting !== null}>
-                <Download size={14} /> {isExporting === 'pdf' ? 'Gerando...' : 'Confirmar e Salvar PDF'}
-              </button>
-              <button className="btn" onClick={() => setShowPreview(false)}>
-                <X size={14} /> Fechar
-              </button>
-            </div>
-
-            {/* Viewport da Página de Impressão */}
-            <div className="print-modal-viewport win-inset" style={{
-              backgroundColor: '#525659', // Dark grey typical PDF viewer background
-              display: 'flex',
-              justifyContent: 'center',
-              padding: '20px',
-              overflowY: 'auto',
-              flex: 1
-            }}>
-              {/* Folha A4 Simulada */}
-              <div className="print-sheet" style={{
-                backgroundColor: 'white',
-                color: 'black',
-                width: '100%',
-                maxWidth: '750px',
-                minHeight: '1050px',
-                padding: filtered.length > 15 ? '15px' : '40px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: filtered.length > 15 ? '8px' : '24px',
-                fontFamily: 'Arial, sans-serif'
-              }}>
-                {/* Header da Empresa */}
-                <div style={{ textAlign: 'center', borderBottom: '2px double #000', paddingBottom: filtered.length > 15 ? '4px' : '12px' }}>
-                  <h1 style={{ fontSize: filtered.length > 15 ? '14px' : '18px', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '1px', margin: '0 0 2px 0' }}>
-                    Controle de Atividades - Técnicos
-                  </h1>
-                  <span style={{ fontSize: '9px', color: '#666' }}>Sistema TempoTrack • Relatório Oficial de Prestação de Serviços</span>
-                </div>
-
-                {/* Info Metadados */}
-                <div style={{ 
-                  display: 'grid', 
-                  gridTemplateColumns: '1fr 1fr', 
-                  gap: filtered.length > 15 ? '4px' : '12px', 
-                  fontSize: filtered.length > 15 ? '9.5px' : '11px', 
-                  border: '1px solid #000', 
-                  padding: filtered.length > 15 ? '6px' : '12px', 
-                  backgroundColor: '#f9f9f9' 
-                }}>
-                  <div>
-                    <strong>COLABORADOR:</strong> {collaborator}<br />
-                    <strong>FUNÇÃO:</strong> {role}<br />
-                    <strong>CLIENTE:</strong> {client}
-                  </div>
-                  <div>
-                    <strong>PERÍODO:</strong> {filterType === 'monthly' ? `${getMonthName(selectedMonth)} de ${selectedYear}` : `${formatDateBR(startDate)} a ${formatDateBR(endDate)}`}<br />
-                    <strong>EMISSÃO:</strong> {new Date().toLocaleDateString('pt-BR')}<br />
-                    <strong>STATUS DO RELATÓRIO:</strong> CONSOLIDADO
-                  </div>
-                </div>
-
-                {/* Tabela de Dados Impressão */}
-                <div style={{ flex: 1 }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #000', fontSize: filtered.length > 15 ? '8.5px' : '10px' }}>
-                    <thead>
-                      <tr style={{ backgroundColor: '#eaeaea' }}>
-                        <th style={{ border: '1px solid #000', padding: filtered.length > 15 ? '3px 2px' : '6px', fontWeight: 'bold', width: filtered.length > 15 ? '60px' : '70px', fontSize: filtered.length > 15 ? '8.5px' : '10px', textAlign: 'center' }}>Dia</th>
-                        <th style={{ border: '1px solid #000', padding: filtered.length > 15 ? '3px 2px' : '6px', fontWeight: 'bold', width: filtered.length > 15 ? '40px' : '50px', fontSize: filtered.length > 15 ? '8.5px' : '10px', textAlign: 'center' }}>Início</th>
-                        <th style={{ border: '1px solid #000', padding: filtered.length > 15 ? '3px 2px' : '6px', fontWeight: 'bold', width: filtered.length > 15 ? '40px' : '50px', fontSize: filtered.length > 15 ? '8.5px' : '10px', textAlign: 'center' }}>Término</th>
-                        <th style={{ border: '1px solid #000', padding: filtered.length > 15 ? '3px 2px' : '6px', fontWeight: 'bold', width: filtered.length > 15 ? '50px' : '65px', fontSize: filtered.length > 15 ? '8.5px' : '10px', textAlign: 'center' }}>Tot. Hrs</th>
-                        <th style={{ border: '1px solid #000', padding: filtered.length > 15 ? '3px 2px' : '6px', fontWeight: 'bold', width: filtered.length > 15 ? '45px' : '55px', fontSize: filtered.length > 15 ? '8.5px' : '10px', textAlign: 'center' }}>HE 60%</th>
-                        <th style={{ border: '1px solid #000', padding: filtered.length > 15 ? '3px 2px' : '6px', fontWeight: 'bold', width: filtered.length > 15 ? '45px' : '55px', fontSize: filtered.length > 15 ? '8.5px' : '10px', textAlign: 'center' }}>HE 100%</th>
-                        <th style={{ border: '1px solid #000', padding: filtered.length > 15 ? '3px 2px' : '6px', fontWeight: 'bold', fontSize: filtered.length > 15 ? '8.5px' : '10px' }}>Descrição das Atividades Realizadas</th>
-                        <th style={{ border: '1px solid #000', padding: filtered.length > 15 ? '3px 2px' : '6px', fontWeight: 'bold', width: filtered.length > 15 ? '80px' : '100px', fontSize: filtered.length > 15 ? '8.5px' : '10px' }}>Observação</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filtered.map((act, i) => (
-                        <tr key={i}>
-                          <td style={{ border: '1px solid #000', padding: filtered.length > 15 ? '2px 3px' : '5px', fontSize: filtered.length > 15 ? '8px' : '9px', textAlign: 'center' }}>{formatDateWithWeekday(act.date)}</td>
-                          <td style={{ border: '1px solid #000', padding: filtered.length > 15 ? '2px 3px' : '5px', fontSize: filtered.length > 15 ? '8px' : '9px', textAlign: 'center' }}>{act.startTime}</td>
-                          <td style={{ border: '1px solid #000', padding: filtered.length > 15 ? '2px 3px' : '5px', fontSize: filtered.length > 15 ? '8px' : '9px', textAlign: 'center' }}>{act.endTime}</td>
-                          <td style={{ border: '1px solid #000', padding: filtered.length > 15 ? '2px 3px' : '5px', fontSize: filtered.length > 15 ? '8px' : '9px', textAlign: 'center', fontWeight: 'bold' }}>{act.totalHours}</td>
-                          <td style={{ border: '1px solid #000', padding: filtered.length > 15 ? '2px 3px' : '5px', fontSize: filtered.length > 15 ? '8px' : '9px', textAlign: 'center' }}>{act.he60 || '-'}</td>
-                          <td style={{ border: '1px solid #000', padding: filtered.length > 15 ? '2px 3px' : '5px', fontSize: filtered.length > 15 ? '8px' : '9px', textAlign: 'center' }}>{act.he100 || '-'}</td>
-                          <td style={{ border: '1px solid #000', padding: filtered.length > 15 ? '2px 3px' : '5px', fontSize: filtered.length > 15 ? '8px' : '9px', lineHeight: 1.1 }}>{act.description}</td>
-                          <td style={{ border: '1px solid #000', padding: filtered.length > 15 ? '2px 3px' : '5px', fontSize: filtered.length > 15 ? '8px' : '9px', fontStyle: 'italic', lineHeight: 1.1 }}>{act.observation || '-'}</td>
-                        </tr>
-                      ))}
-                      {filtered.length === 0 && (
-                        <tr>
-                          <td colSpan={8} style={{ border: '1px solid #000', padding: '20px', textAlign: 'center', color: '#666' }}>
-                            Nenhuma atividade registrada para este período.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Resumo Consolidado Rodapé */}
-                <div style={{
-                  border: '1px solid #000',
-                  padding: filtered.length > 15 ? '6px 10px' : '12px',
-                  backgroundColor: '#f5f5f5',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  fontSize: filtered.length > 15 ? '9.5px' : '11px'
-                }}>
-                  <div>
-                    <strong>Total de Dias Úteis:</strong> {uniqueDays} dias ativos
-                  </div>
-                  <div style={{ display: 'flex', gap: '20px' }}>
-                    <span><strong>Total Horas:</strong> {sumTotalHours.toFixed(1)}h</span>
-                    <span><strong>HE 60%:</strong> {sumHe60.toFixed(1)}h</span>
-                    <span><strong>HE 100%:</strong> {sumHe100.toFixed(1)}h</span>
-                  </div>
-                </div>
-
-                {/* Bloco de Assinaturas */}
-                <div style={{
-                  marginTop: filtered.length > 15 ? '30px' : '40px',
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
-                  gap: filtered.length > 15 ? '15px' : '40px',
-                  textAlign: 'center',
-                  fontSize: filtered.length > 15 ? '9.5px' : '11px'
-                }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '220px' }}>
-                      <div style={{ borderTop: '1px solid #000', width: '100%', marginTop: filtered.length > 15 ? '25px' : '40px', paddingTop: '6px' }}>
-                        <strong>{collaborator}</strong>
-                      </div>
-                      <span>{role}</span>
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '220px' }}>
-                      <div style={{ borderTop: '1px solid #000', width: '100%', marginTop: filtered.length > 15 ? '25px' : '40px', paddingTop: '6px' }}>
-                        <strong>RESPONSÁVEL {client}</strong>
-                      </div>
-                      <span>Assinatura e Carimbo</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+        <ReportPrintPreviewModal
+          periodTitle={periodTitle}
+          periodMetadataLabel={periodMetadataLabel}
+          collaborator={collaborator}
+          role={role}
+          client={client}
+          filtered={filtered}
+          uniqueDays={uniqueDays}
+          sumTotalHours={sumTotalHours}
+          sumHe60={sumHe60}
+          sumHe100={sumHe100}
+          isExporting={isExporting !== null}
+          formatDateWithWeekday={formatDateWithWeekday}
+          onExportPDF={handleExportPDF}
+          onClose={() => setShowPreview(false)}
+        />
       )}
     </div>
   );

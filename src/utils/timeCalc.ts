@@ -1,30 +1,59 @@
-// Time calculation utility for Etiene Tracker
+// Time calculation utility for TrackTempo
+import { getHolidays, getSetting } from './database';
 
-interface Holiday {
-  date: string;
-  name: string;
-}
+// Normalize typed dates (YYYY-MM-DD, YYYY-M-D, YYYY/MM/DD, DD/MM/YYYY, DD-MM-YYYY) to YYYY-MM-DD
+export const normalizeDateInput = (val: string): string | null => {
+  if (!val) return null;
+  const trimmed = val.trim();
+  if (!trimmed) return null;
+
+  let year: number;
+  let month: number;
+  let day: number;
+
+  let match = trimmed.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+  if (match) {
+    year = parseInt(match[1], 10);
+    month = parseInt(match[2], 10);
+    day = parseInt(match[3], 10);
+  } else {
+    match = trimmed.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+    if (!match) return null;
+    day = parseInt(match[1], 10);
+    month = parseInt(match[2], 10);
+    year = parseInt(match[3], 10);
+  }
+
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const check = new Date(year, month - 1, day);
+  if (check.getFullYear() !== year || check.getMonth() !== month - 1 || check.getDate() !== day) {
+    return null;
+  }
+
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+};
 
 // Check if a given date is a holiday or a weekend
 export const isHolidayOrWeekend = (dateStr: string): boolean => {
   if (!dateStr) return false;
-  
-  const dateObj = new Date(dateStr + 'T12:00:00'); // Use midday to avoid timezone shifts
+
+  const normalizedDate = normalizeDateInput(dateStr) || dateStr.trim();
+  const dateObj = new Date(normalizedDate + 'T12:00:00'); // Use midday to avoid timezone shifts
   const dayOfWeek = dateObj.getDay(); // 0 = Sunday, 6 = Saturday
   
   if (dayOfWeek === 0 || dayOfWeek === 6) {
     return true;
   }
   
-  // Check localStorage holidays
+  // Check holidays from database
   try {
-    const saved = localStorage.getItem('holidays');
-    if (saved) {
-      const holidays: Holiday[] = JSON.parse(saved);
-      return holidays.some(h => h.date === dateStr);
-    }
+    const holidays = getHolidays();
+    return holidays.some(h => {
+      const holDate = normalizeDateInput(h.date) || h.date.trim();
+      return holDate === normalizedDate;
+    });
   } catch (e) {
-    console.error('Error reading holidays from localStorage', e);
+    console.error('Error reading holidays', e);
   }
   
   return false;
@@ -38,12 +67,13 @@ export const getWorkdayLimit = (dateStr: string): number => {
     return 0;
   }
 
-  const dateObj = new Date(dateStr + 'T12:00:00'); // Use midday to avoid timezone shifts
+  const normalizedDate = normalizeDateInput(dateStr) || dateStr.trim();
+  const dateObj = new Date(normalizedDate + 'T12:00:00'); // Use midday to avoid timezone shifts
   const dayOfWeek = dateObj.getDay(); // 0 = Sunday, 1 = Monday, ..., 5 = Friday, 6 = Saturday
 
-  // Read configurable values from localStorage
-  const limitMonThu = Number(localStorage.getItem('workdayHoursMonThu') || '9');
-  const limitFri = Number(localStorage.getItem('workdayHoursFri') || '8');
+  // Read configurable values from database
+  const limitMonThu = Number(getSetting('workdayHoursMonThu', '9'));
+  const limitFri = Number(getSetting('workdayHoursFri', '8'));
 
   // Monday (1) to Thursday (4)
   if (dayOfWeek >= 1 && dayOfWeek <= 4) {

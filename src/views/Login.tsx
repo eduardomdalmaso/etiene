@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { Key, AlertCircle } from 'lucide-react';
 import { useMessageBox } from '../contexts/MessageBoxContext';
+import { hasAdminDefaultPassword, PublicUser, verifyCredentials } from '../utils/auth';
 
 interface LoginProps {
-  onLoginSuccess: () => void;
+  onLoginSuccess: (user: PublicUser) => void;
 }
 
 export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
@@ -18,14 +19,20 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
     setError(null);
     setIsLoading(true);
 
-    setTimeout(() => {
-      if (username.toLowerCase() === 'admin' && password === 'admin') {
-        onLoginSuccess();
-      } else {
-        setError('A senha inserida está incorreta ou o usuário não existe.');
+    setTimeout(async () => {
+      try {
+        const user = await verifyCredentials(username, password);
+        if (user) {
+          onLoginSuccess(user);
+        } else {
+          setError('A senha inserida está incorreta ou o usuário não existe.');
+          setIsLoading(false);
+        }
+      } catch {
+        setError('Erro ao verificar credenciais.');
         setIsLoading(false);
       }
-    }, 500);
+    }, 250);
   };
 
   return (
@@ -41,7 +48,13 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
             <button 
               className="win-titlebar-btn" 
               type="button" 
-              onClick={() => showMessage('Para fins de teste, insira o usuário "admin" e a senha "admin" para acessar o sistema.', 'help', 'Ajuda de Acesso')}
+              onClick={() => {
+                if (hasAdminDefaultPassword()) {
+                  showMessage('Para o primeiro acesso, insira o usuário "admin" e a senha "admin".', 'help', 'Ajuda de Acesso');
+                } else {
+                  showMessage('Digite seu usuário e senha cadastrados. Em caso de dúvida, contate o administrador.', 'help', 'Ajuda de Acesso');
+                }
+              }}
             >
               ?
             </button>

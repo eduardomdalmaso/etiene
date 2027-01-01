@@ -1,9 +1,16 @@
 import { addLog } from './logger';
+import { getActivities, getCategories, getHolidays, getSetting, isTauriRuntime, setActivities, setCategories, setHolidays, setSettings } from './database';
 
 export interface BackupData {
   app: string;
   version: string;
   timestamp: string;
+  integrity?: {
+    checksumSha256: string;
+    activitiesCount: number;
+    holidaysCount: number;
+    categoriesCount: number;
+  };
   data: {
     activities: any[];
     holidays: any[];
@@ -13,8 +20,8 @@ export interface BackupData {
       role: string;
       client: string;
       workdayHours: number;
-      workdayHoursMonThu?: number;
-      workdayHoursFri?: number;
+      workdayHoursMonThu: number;
+      workdayHoursFri: number;
       weeklyHours: number;
       weekendHours: number;
       fetchHolidays: boolean;
@@ -22,63 +29,95 @@ export interface BackupData {
   };
 }
 
-export const generateBackupPayload = (): BackupData => {
-  const activities = JSON.parse(localStorage.getItem('activities') || '[]');
-  const holidays = JSON.parse(localStorage.getItem('holidays') || '[]');
-  const categories = JSON.parse(localStorage.getItem('categories') || '[]');
-  
-  return {
-    app: 'TempoTrack',
-    version: '1.0',
-    timestamp: new Date().toISOString(),
-    data: {
-      activities,
-      holidays,
-      categories,
-      settings: {
-        collaborator: localStorage.getItem('collaborator') || 'ETIENE MANTOVANELLI',
-        role: localStorage.getItem('role') || 'TÉCNICO DE MANUTENÇÃO',
-        client: localStorage.getItem('client') || 'NESTLE VILA VELHA 1',
-        workdayHours: Number(localStorage.getItem('workdayHours') || '8'),
-        workdayHoursMonThu: Number(localStorage.getItem('workdayHoursMonThu') || '9'),
-        workdayHoursFri: Number(localStorage.getItem('workdayHoursFri') || '8'),
-        weeklyHours: Number(localStorage.getItem('weeklyHours') || '44'),
-        weekendHours: Number(localStorage.getItem('weekendHours') || '0'),
-        fetchHolidays: localStorage.getItem('fetchHolidays') !== 'false'
-      }
-    }
-  };
+const TELEGRAM_TIMEOUT_MS = 10_000;
+
+const computeSha256 = async (text: string): Promise<string> => {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
 };
 
-export const restoreBackupPayload = (payload: BackupData) => {
+const fetchWithTimeout = async (url: string, options: RequestInit = {}, timeoutMs = TELEGRAM_TIMEOUT_MS): Promise<Response> => {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    window.clearTimeout(timer);
+  }
+};
+
+export const createSafetyBackup = async (reason: string): Promise<string | null> => {
+  if (!isTauriRuntime()) return null;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const path = await invoke<string>('db_create_safety_backup', { reason });
+    addLog('backup', `Snapshot local de segurança criado (${reason}).`);
+    return path;
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    console.error('Erro ao criar snapshot local de segurança:', err);
+    addLog('backup', `Falha ao criar snapshot local de segurança (${reason}): ${errMsg}`);
+    return null;
+  }
+};
+
+export const generateBackupPayload = (): BackupData => ({
+  app: 'TempoTrack',
+  version: '1.0',
+  timestamp: new Date().toISOString(),
+  data: {
+    activities: getActivities(),
+    holidays: getHolidays(),
+    categories: getCategories(),
+    settings: {
+      collaborator: getSetting('collaborator', 'TRACKTEMPO'),
+      role: getSetting('role', 'TÉCNICO DE MANUTENÇÃO'),
+      client: getSetting('client', 'NESTLE VILA VELHA 1'),
+      workdayHours: Number(getSetting('workdayHours', '8')),
+      workdayHoursMonThu: Number(getSetting('workdayHoursMonThu', '9')),
+      workdayHoursFri: Number(getSetting('workdayHoursFri', '8')),
+      weeklyHours: Number(getSetting('weeklyHours', '44')),
+      weekendHours: Number(getSetting('weekendHours', '0')),
+      fetchHolidays: getSetting('fetchHolidays', 'true') !== 'false',
+    },
+  },
+});
+
+export const restoreBackupPayload = async (payload: BackupData) => {
   if (!payload || payload.app !== 'TempoTrack' || !payload.data) {
     throw new Error('Formato de backup inválido.');
   }
 
+  if (payload.integrity) {
+    const expectedHash = payload.integrity.checksumSha256;
+    const actualHash = await computeSha256(JSON.stringify(payload.data));
+    if (expectedHash && actualHash !== expectedHash) {
+      throw new Error('Checksum inválido: o arquivo de backup está corrompido ou foi alterado.');
+    }
+    if (payload.data.activities.length !== payload.integrity.activitiesCount) {
+      throw new Error('Contagem de atividades não confere com os metadados de integridade.');
+    }
+  }
+
+  await createSafetyBackup('pre_restore_json');
   const { activities, holidays, categories, settings } = payload.data;
-
-  if (Array.isArray(activities)) {
-    localStorage.setItem('activities', JSON.stringify(activities));
-  }
-  if (Array.isArray(holidays)) {
-    localStorage.setItem('holidays', JSON.stringify(holidays));
-  }
-  if (Array.isArray(categories)) {
-    localStorage.setItem('categories', JSON.stringify(categories));
-  }
+  if (Array.isArray(activities)) setActivities(activities);
+  if (Array.isArray(holidays)) setHolidays(holidays);
+  if (Array.isArray(categories)) setCategories(categories);
   if (settings) {
-    if (settings.collaborator) localStorage.setItem('collaborator', settings.collaborator);
-    if (settings.role) localStorage.setItem('role', settings.role);
-    if (settings.client) localStorage.setItem('client', settings.client);
-    if (settings.workdayHours !== undefined) localStorage.setItem('workdayHours', settings.workdayHours.toString());
-    if (settings.workdayHoursMonThu !== undefined) localStorage.setItem('workdayHoursMonThu', settings.workdayHoursMonThu.toString());
-    if (settings.workdayHoursFri !== undefined) localStorage.setItem('workdayHoursFri', settings.workdayHoursFri.toString());
-    if (settings.weeklyHours !== undefined) localStorage.setItem('weeklyHours', settings.weeklyHours.toString());
-    if (settings.weekendHours !== undefined) localStorage.setItem('weekendHours', settings.weekendHours.toString());
-    if (settings.fetchHolidays !== undefined) localStorage.setItem('fetchHolidays', settings.fetchHolidays ? 'true' : 'false');
+    const entries: Record<string, string> = {};
+    if (settings.collaborator) entries.collaborator = settings.collaborator;
+    if (settings.role) entries.role = settings.role;
+    if (settings.client) entries.client = settings.client;
+    if (settings.workdayHours !== undefined) entries.workdayHours = settings.workdayHours.toString();
+    if (settings.workdayHoursMonThu !== undefined) entries.workdayHoursMonThu = settings.workdayHoursMonThu.toString();
+    if (settings.workdayHoursFri !== undefined) entries.workdayHoursFri = settings.workdayHoursFri.toString();
+    if (settings.weeklyHours !== undefined) entries.weeklyHours = settings.weeklyHours.toString();
+    if (settings.weekendHours !== undefined) entries.weekendHours = settings.weekendHours.toString();
+    if (settings.fetchHolidays !== undefined) entries.fetchHolidays = settings.fetchHolidays ? 'true' : 'false';
+    if (Object.keys(entries).length > 0) setSettings(entries);
   }
-
-  addLog('backup', 'Dados locais restaurados com sucesso a partir do backup.');
+  addLog('backup', 'Dados locais restaurados com integridade verificada.');
 };
 
 export const sendTelegramBackup = async (botToken: string, chatId: string): Promise<{ success: boolean; error?: string }> => {
@@ -88,38 +127,47 @@ export const sendTelegramBackup = async (botToken: string, chatId: string): Prom
 
   try {
     const payload = generateBackupPayload();
+    const checksumSha256 = await computeSha256(JSON.stringify(payload.data));
+    payload.integrity = {
+      checksumSha256,
+      activitiesCount: payload.data.activities.length,
+      holidaysCount: payload.data.holidays.length,
+      categoriesCount: payload.data.categories.length,
+    };
+
     const jsonStr = JSON.stringify(payload, null, 2);
     const blob = new Blob([jsonStr], { type: 'application/json' });
-    
-    // Format filename with current date
-    const dateStr = new Date().toISOString().split('T')[0];
-    const filename = `backup_tempotrack_${dateStr}.json`;
-
+    const filename = `backup_tempotrack_${new Date().toISOString().split('T')[0]}.json`;
     const formData = new FormData();
     formData.append('chat_id', chatId);
     formData.append('document', blob, filename);
-    formData.append(
-      'caption',
-      `📦 *TempoTrack - Backup Automático*\n📅 Data: ${new Date().toLocaleString('pt-BR')}\n👤 Colaborador: ${payload.data.settings.collaborator}`
-    );
+    formData.append('caption', `📦 *TempoTrack - Backup*\n📅 ${new Date().toLocaleString('pt-BR')}\n👤 ${payload.data.settings.collaborator}\n🔐 SHA256: \`${checksumSha256.slice(0, 12)}...\``);
 
-    const response = await fetch(`https://api.telegram.org/bot${botToken}/sendDocument`, {
-      method: 'POST',
-      body: formData
-    });
-
+    const response = await fetchWithTimeout(`https://api.telegram.org/bot${botToken}/sendDocument`, { method: 'POST', body: formData });
     const resData = await response.json();
-    if (!response.ok || !resData.ok) {
-      const errMsg = resData.description || 'Erro desconhecido da API do Telegram';
+    const fileId: string | undefined = resData?.result?.document?.file_id;
+
+    if (!response.ok || !resData.ok || !fileId) {
+      const errMsg = resData.description || 'Resposta sem confirmação de entrega (file_id).';
+      setSettings({ telegramBackupPending: 'true', telegramLastBackupError: errMsg });
       addLog('telegram', `Falha no envio de backup para o Telegram: ${errMsg}`);
       return { success: false, error: errMsg };
     }
 
-    addLog('telegram', 'Backup enviado com sucesso para o Telegram.');
+    setSettings({
+      telegramBackupPending: 'false',
+      telegramLastBackupError: '',
+      telegramLastBackupAt: new Date().toLocaleString('pt-BR'),
+      telegramLastBackupFileId: fileId,
+      telegramLastBackupChecksum: checksumSha256,
+    });
+    addLog('telegram', `Backup enviado e confirmado (SHA256: ${checksumSha256.slice(0, 10)}).`);
     return { success: true };
   } catch (err: any) {
-    const errMsg = err.message || String(err);
-    addLog('telegram', `Erro ao realizar backup para o Telegram: ${errMsg}`);
+    const isAbort = err?.name === 'AbortError';
+    const errMsg = isAbort ? 'Tempo limite de 10s excedido (sem resposta do Telegram).' : (err?.message || String(err));
+    setSettings({ telegramBackupPending: 'true', telegramLastBackupError: errMsg });
+    addLog('telegram', `Backup pendente: ${errMsg}`);
     return { success: false, error: errMsg };
   }
 };
@@ -127,28 +175,21 @@ export const sendTelegramBackup = async (botToken: string, chatId: string): Prom
 export const parseCSVToActivities = (csvText: string): any[] => {
   const lines = csvText.replace('\uFEFF', '').split('\n').map(l => l.trim()).filter(l => l.length > 0);
   if (lines.length === 0) return [];
-  
   const headers = lines[0].split(';');
   const activities: any[] = [];
-  
   for (let i = 1; i < lines.length; i++) {
-    const line = lines[i];
-    // Semicolon delimited split that handles optional quotes
     const regex = /(?:^|;)(?:"([^"]*(?:""[^"]*)*)"|([^;]*))/g;
     const matches: string[] = [];
     let match;
-    while ((match = regex.exec(line)) !== null) {
-      const val = match[1] !== undefined ? match[1].replace(/""/g, '"') : match[2];
-      matches.push(val || '');
+    while ((match = regex.exec(lines[i])) !== null) {
+      matches.push((match[1] !== undefined ? match[1].replace(/""/g, '"') : match[2]) || '');
     }
-    
     const idIdx = headers.indexOf('id');
     const dateIdx = headers.indexOf('date');
     const descIdx = headers.indexOf('description');
     const startIdx = headers.indexOf('startTime');
     const endIdx = headers.indexOf('endTime');
     const obsIdx = headers.indexOf('observation');
-    
     if (dateIdx !== -1 && startIdx !== -1 && endIdx !== -1 && matches[dateIdx] && matches[startIdx] && matches[endIdx]) {
       activities.push({
         id: idIdx !== -1 && matches[idIdx] ? Number(matches[idIdx]) : Date.now() + i,
@@ -156,7 +197,7 @@ export const parseCSVToActivities = (csvText: string): any[] => {
         description: descIdx !== -1 ? matches[descIdx] : '',
         startTime: matches[startIdx],
         endTime: matches[endIdx],
-        observation: obsIdx !== -1 ? matches[obsIdx] : ''
+        observation: obsIdx !== -1 ? matches[obsIdx] : '',
       });
     }
   }
@@ -165,64 +206,29 @@ export const parseCSVToActivities = (csvText: string): any[] => {
 
 export const restoreActivitiesFromCSV = (csvText: string) => {
   const activities = parseCSVToActivities(csvText);
-  if (activities.length === 0) {
-    throw new Error('Nenhuma atividade válida encontrada no arquivo CSV.');
-  }
-  localStorage.setItem('activities', JSON.stringify(activities));
+  if (activities.length === 0) throw new Error('Nenhuma atividade válida encontrada no arquivo CSV.');
+  setActivities(activities);
   addLog('backup', `Importação manual de CSV realizada: ${activities.length} atividades carregadas.`);
 };
 
-export interface TelegramChatInfo {
-  id: number;
-  name: string;
-  username?: string;
-  type: string;
-}
+export interface TelegramChatInfo { id: number; name: string; username?: string; type: string; }
 
 export const fetchTelegramUpdates = async (botToken: string): Promise<{ success: boolean; chats?: TelegramChatInfo[]; error?: string }> => {
-  if (!botToken.trim()) {
-    return { success: false, error: 'Token do Bot não informado.' };
-  }
-
+  if (!botToken.trim()) return { success: false, error: 'Token do Bot não informado.' };
   try {
-    const response = await fetch(`https://api.telegram.org/bot${botToken.trim()}/getUpdates`);
+    const response = await fetchWithTimeout(`https://api.telegram.org/bot${botToken.trim()}/getUpdates`);
     const resData = await response.json();
-    
-    if (!response.ok || !resData.ok) {
-      return { success: false, error: resData.description || 'Erro ao conectar com a API do Telegram.' };
-    }
-
-    const updates = resData.result || [];
+    if (!response.ok || !resData.ok) return { success: false, error: resData.description || 'Erro ao conectar com a API do Telegram.' };
     const chatsMap = new Map<number, TelegramChatInfo>();
-
-    updates.forEach((up: any) => {
-      let chat = null;
-      let name = '';
-      let username = '';
-
-      if (up.message && up.message.chat) {
-        chat = up.message.chat;
-        name = chat.first_name ? `${chat.first_name} ${chat.last_name || ''}`.trim() : chat.title || '';
-        username = chat.username || '';
-      } else if (up.channel_post && up.channel_post.chat) {
-        chat = up.channel_post.chat;
-        name = chat.title || '';
-        username = chat.username || '';
-      }
-
-      if (chat && chat.id) {
-        chatsMap.set(chat.id, {
-          id: chat.id,
-          name: name || `Chat ID: ${chat.id}`,
-          username: username,
-          type: chat.type || 'unknown'
-        });
+    (resData.result || []).forEach((up: any) => {
+      const chat = up.message?.chat || up.channel_post?.chat;
+      if (chat?.id) {
+        const name = chat.first_name ? `${chat.first_name} ${chat.last_name || ''}`.trim() : chat.title || `Chat ID: ${chat.id}`;
+        chatsMap.set(chat.id, { id: chat.id, name, username: chat.username || '', type: chat.type || 'unknown' });
       }
     });
-
-    const uniqueChats = Array.from(chatsMap.values());
-    return { success: true, chats: uniqueChats };
+    return { success: true, chats: Array.from(chatsMap.values()) };
   } catch (err: any) {
-    return { success: false, error: err.message || String(err) };
+    return { success: false, error: err?.name === 'AbortError' ? 'Tempo limite de 10s excedido.' : (err?.message || String(err)) };
   }
 };

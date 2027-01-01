@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import { addLog } from './logger';
+import { getActivities, setActivities } from './database';
 
 export interface ExcelImportResult {
   success: boolean;
@@ -204,13 +205,7 @@ export const importActivitiesFromExcel = (
       return { success: false, importedCount: 0, duplicateCount: 0, error: 'Nenhuma atividade válida encontrada na planilha.' };
     }
 
-    const existingActivitiesStr = localStorage.getItem('activities') || '[]';
-    let existingActivities: any[] = [];
-    try {
-      existingActivities = JSON.parse(existingActivitiesStr);
-    } catch (e) {
-      existingActivities = [];
-    }
+    const existingActivities = getActivities();
 
     let finalActivities: any[] = [];
     let importedCount = 0;
@@ -249,7 +244,7 @@ export const importActivitiesFromExcel = (
       return b.startTime.localeCompare(a.startTime);
     });
 
-    localStorage.setItem('activities', JSON.stringify(finalActivities));
+    setActivities(finalActivities);
     
     addLog(
       'backup',

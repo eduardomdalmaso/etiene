@@ -428,94 +428,24 @@ input[type="checkbox"]:checked::after {
   top: 1px;
 }
 
-/* Regras para Impressão / Salvar PDF */
-@media print {
-  /* Reseta o fundo verde-azulado (teal) da área de trabalho do Windows */
-  body {
-    background-color: white !important;
-    background: white !important;
-    color: black !important;
+@keyframes alertBlink {
+  0%, 100% {
+    background-color: var(--color-primary);
+    color: #ffffff;
   }
-
-  /* Reseta grids e flexbox do layout para expandir em 100% na folha */
-  .app-container,
-  .main-content,
-  .main-content > .win-inset {
-    display: block !important;
-    position: static !important;
-    width: 100% !important;
-    height: auto !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    background: none !important;
-    border: none !important;
-    box-shadow: none !important;
-  }
-
-  /* 1. Oculta tudo que não faz parte do documento impresso (Sidebar, Painéis de filtro, etc.) */
-  .sidebar,
-  .main-content header,
-  .main-content .glass-panel,
-  .print-modal-window > .win-titlebar,
-  .print-modal-toolbar {
-    display: none !important;
-  }
-
-  /* 2. Reseta os modais de overlay/janela para agirem apenas como contêineres transparentes de fluxo */
-  .print-modal-overlay {
-    position: static !important;
-    display: block !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    background: none !important;
-    width: auto !important;
-    height: auto !important;
-  }
-
-  .print-modal-window {
-    display: block !important;
-    width: 100% !important;
-    height: auto !important;
-    border: none !important;
-    box-shadow: none !important;
-    background: none !important;
-    margin: 0 !important;
-    padding: 0 !important;
-  }
-
-  .print-modal-viewport {
-    display: block !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    background: none !important;
-    overflow: visible !important;
-    width: 100% !important;
-    height: auto !important;
-    border: none !important;
-  }
-
-  /* 3. Ajusta a folha A4 para fluir naturalmente na impressão respeitando as margens internas do React */
-  .print-sheet {
-    position: relative !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    height: auto !important;
-    min-height: 0 !important;
-    box-shadow: none !important;
-    margin: 0 !important;
-    border: none !important;
-    background: white !important;
-    color: black !important;
-  }
-
-  /* Impede que linhas da tabela ou cabeçalhos quebrem no meio */
-  tr, td, th {
-    page-break-inside: avoid !important;
+  50% {
+    background-color: var(--color-secondary);
+    color: #ffffff;
   }
 }
 
-@page {
-  size: A4 portrait;
-  margin: 0mm;
+.sidebar-alert-blink {
+  animation: alertBlink 1s ease-in-out infinite;
+  border: 1px solid var(--win-shadow-dark) !important;
+  color: #ffffff !important;
+}
+
+.sidebar-alert-blink svg {
+  color: #ffffff !important;
 }
 
