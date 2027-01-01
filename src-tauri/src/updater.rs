@@ -59,7 +59,7 @@ pub struct GithubReleasePayload {
 pub async fn update_check_latest(repo: String) -> Result<Option<GithubReleasePayload>, String> {
     let url = format!("https://api.github.com/repos/{repo}/releases/latest");
     let client = reqwest::Client::builder()
-        .user_agent("TempoTrack-Updater/1.1.1")
+        .user_agent("TempoTrack-Updater/1.2.0")
         .build()
         .map_err(|e| format!("CLIENT_ERROR:{e}"))?;
     let response = client

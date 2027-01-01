@@ -4,7 +4,7 @@ import { getHolidays, getSetting } from './database';
 // Normalize typed dates (YYYY-MM-DD, YYYY-M-D, YYYY/MM/DD, DD/MM/YYYY, DD-MM-YYYY) to YYYY-MM-DD
 export const normalizeDateInput = (val: string): string | null => {
   if (!val) return null;
-  const trimmed = val.trim();
+  const trimmed = val.trim().split(/[T\s]/)[0];
   if (!trimmed) return null;
 
   let year: number;

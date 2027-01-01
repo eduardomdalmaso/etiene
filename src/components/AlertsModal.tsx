@@ -77,18 +77,18 @@ export const AlertsModal: React.FC<AlertsModalProps> = ({ onClose, onStatusChang
   const activeCount = systemAlerts.length + unreadLogAlerts.length;
 
   const renderLogCard = (alert: InterpretedAlert) => (
-    <div key={alert.id} className="win-inset" style={{ background: alert.isRead ? '#f5f5f5' : alert.severity === 'error' ? '#ffeaea' : '#ffffe0', border: `1px solid ${alert.isRead ? '#999' : alert.severity === 'error' ? '#a00000' : '#b8860b'}`, padding: '8px 10px', fontSize: '11px', color: '#000', display: 'flex', flexDirection: 'column', gap: '3px', opacity: alert.isRead ? 0.85 : 1 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'center' }}>
+    <div key={alert.id} className="win-inset" style={{ flexShrink: 0, background: alert.isRead ? '#f5f5f5' : alert.severity === 'error' ? '#ffeaea' : '#ffffe0', border: `1px solid ${alert.isRead ? '#999' : alert.severity === 'error' ? '#a00000' : '#b8860b'}`, padding: '8px 10px', fontSize: '11px', color: '#000', display: 'flex', flexDirection: 'column', gap: '4px', opacity: alert.isRead ? 0.85 : 1, overflowWrap: 'anywhere' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
         <strong style={{ color: alert.isRead ? '#444' : alert.severity === 'error' ? '#a00000' : '#805500' }}>
           [{alert.type.toUpperCase()}] {alert.title}
         </strong>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap', flexShrink: 0 }}>
           {alert.isRead && <span style={{ fontSize: '9px', background: '#d0d0d0', padding: '0 4px', color: '#333' }}>Lido</span>}
           <span style={{ fontSize: '9px', color: '#555' }}>{alert.timestamp}</span>
         </div>
       </div>
-      <span style={{ fontSize: '10px', lineHeight: '13px', color: '#222' }}>{alert.detail}</span>
-      <span style={{ fontSize: '10px', color: '#004080' }}><strong>Solução:</strong> {alert.solution}</span>
+      <span style={{ fontSize: '10px', lineHeight: '14px', color: '#222', whiteSpace: 'pre-wrap' }}>{alert.detail}</span>
+      <span style={{ fontSize: '10px', lineHeight: '14px', color: '#004080' }}><strong>Solução:</strong> {alert.solution}</span>
     </div>
   );
 
@@ -151,10 +151,10 @@ export const AlertsModal: React.FC<AlertsModalProps> = ({ onClose, onStatusChang
               ) : (
                 <>
                   {systemAlerts.map((alert, idx) => (
-                    <div key={`sys-${idx}`} className="win-inset" style={{ background: alert.severity === 'error' ? '#ffeaea' : '#ffffe0', border: `1px solid ${alert.severity === 'error' ? '#a00000' : '#b8860b'}`, padding: '8px 10px', fontSize: '11px', color: '#000', display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                    <div key={`sys-${idx}`} className="win-inset" style={{ flexShrink: 0, background: alert.severity === 'error' ? '#ffeaea' : '#ffffe0', border: `1px solid ${alert.severity === 'error' ? '#a00000' : '#b8860b'}`, padding: '8px 10px', fontSize: '11px', color: '#000', display: 'flex', flexDirection: 'column', gap: '4px', overflowWrap: 'anywhere' }}>
                       <strong style={{ color: alert.severity === 'error' ? '#a00000' : '#805500' }}>⚠ {alert.title}</strong>
-                      <span style={{ lineHeight: '14px' }}>{alert.detail}</span>
-                      <span style={{ fontSize: '10px', color: '#004080' }}><strong>Solução:</strong> {alert.solution}</span>
+                      <span style={{ lineHeight: '14px', whiteSpace: 'pre-wrap' }}>{alert.detail}</span>
+                      <span style={{ fontSize: '10px', lineHeight: '14px', color: '#004080' }}><strong>Solução:</strong> {alert.solution}</span>
                     </div>
                   ))}
                   {unreadLogAlerts.map(renderLogCard)}

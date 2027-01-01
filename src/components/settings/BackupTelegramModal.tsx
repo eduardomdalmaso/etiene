@@ -1,11 +1,12 @@
 import React, { useRef, useState } from 'react';
-import { Download, Save, Send, Trash2, Upload } from 'lucide-react';
+import { Database, Download, Save, Send, Trash2, Upload } from 'lucide-react';
 import { useMessageBox } from '../../contexts/MessageBoxContext';
 import { addLog } from '../../utils/logger';
-import { getActivities, setActivities } from '../../utils/database';
+import { getActivities, getSetting, isTauriRuntime, setActivities } from '../../utils/database';
 import { createSafetyBackup, fetchTelegramUpdates, restoreActivitiesFromCSV, sendTelegramBackup, TelegramChatInfo } from '../../utils/telegramBackup';
+import { BackupSnapshotsTab } from './BackupSnapshotsTab';
 
-const MAX_IMPORT_BYTES = 20 * 1024 * 1024; // 20 MB
+const MAX_IMPORT_BYTES = 20 * 1024 * 1024;
 
 interface BackupTelegramModalProps {
   telegramBackupEnabled: boolean;
@@ -32,208 +33,225 @@ export const BackupTelegramModal: React.FC<BackupTelegramModalProps> = ({
 }) => {
   const { showMessage, showConfirm } = useMessageBox();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [tab, setTab] = useState<'local' | 'telegram' | 'snapshots'>('local');
+  const [busy, setBusy] = useState(false);
   const [isTestingTelegram, setIsTestingTelegram] = useState(false);
   const [detectedChats, setDetectedChats] = useState<TelegramChatInfo[]>([]);
   const [isSearchingChatId, setIsSearchingChatId] = useState(false);
   const [searchMessage, setSearchMessage] = useState<{ text: string; type: 'info' | 'error' | 'success' } | null>(null);
 
-  const handleExportBackup = async () => {
-    try {
-      const activities = getActivities();
-      let csvContent = '\uFEFFid;date;description;startTime;endTime;observation\n';
-      activities.forEach((act: any) => {
-        const descEscaped = (act.description || '').replace(/"/g, '""');
-        const obsEscaped = (act.observation || '').replace(/"/g, '""');
-        csvContent += `${act.id};${act.date};"${descEscaped}";${act.startTime};${act.endTime};"${obsEscaped}"\n`;
-      });
+  const lastChecksum = getSetting('telegramLastBackupChecksum', '');
+  const lastBackupAt = getSetting('telegramLastBackupAt', '');
 
-      const fileName = `backup_atividades_${new Date().toISOString().split('T')[0]}.csv`;
-      if ((window as any).__TAURI_INTERNALS__) {
-        try {
-          const { invoke } = await import('@tauri-apps/api/core');
-          const savedPath = await invoke<string>('save_file_dialog', { defaultName: fileName, content: csvContent });
-          addLog('backup', `Exportação de backup de atividades concluída. Salvo em: ${savedPath}`);
-          onLogsChanged();
-          showMessage(`Backup exportado com sucesso!\nSalvo em: ${savedPath}`, 'info', 'Exportar Backup');
-        } catch (err) {
-          if (err !== 'CANCELLED') {
-            showMessage(`Erro ao salvar backup: ${err}`, 'error', 'Exportar Backup');
-          }
-        }
-      } else {
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = fileName;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-        addLog('backup', `Exportação de backup de atividades (CSV) concluída: ${fileName}`);
-        onLogsChanged();
-        showMessage(`Backup exportado com sucesso!\nSalvo como: ${fileName}`, 'info', 'Exportar Backup');
-      }
-    } catch (err: any) {
-      showMessage(`Erro ao exportar backup: ${err.message || String(err)}`, 'error', 'Exportar Backup');
+  const handleExportDb = async () => {
+    if (!isTauriRuntime()) return showMessage('Exportação .db disponível apenas no app desktop.', 'warning', 'Backup .db');
+    setBusy(true);
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const savedPath = await invoke<string>('db_export_sqlite_file');
+      addLog('backup', `Banco SQLite exportado com sucesso em: ${savedPath}`);
+      onLogsChanged();
+      showMessage(`Banco completo (.db) exportado!\nSalvo em: ${savedPath}`, 'info', 'Exportar .db');
+    } catch (err) {
+      if (err !== 'CANCELLED') showMessage(`Erro ao exportar .db: ${err}`, 'error', 'Exportar .db');
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleImportBackup = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImportDb = async () => {
+    if (!isTauriRuntime()) return showMessage('Importação .db disponível apenas no app desktop.', 'warning', 'Backup .db');
+    const confirmed = await showConfirm(
+      'Importar um arquivo .db substituirá o banco atual.\nO arquivo será validado (integrity_check) e uma cópia de segurança será criada antes. Continuar?',
+      'Importar Banco SQLite',
+      'warning'
+    );
+    if (!confirmed) return;
+    setBusy(true);
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke<string>('db_import_sqlite_file');
+      window.location.reload();
+    } catch (err) {
+      if (err !== 'CANCELLED') showMessage(`Erro ao importar .db: ${err}`, 'error', 'Importar .db');
+      setBusy(false);
+    }
+  };
+
+  const handleExportCsv = async () => {
+    const activities = getActivities();
+    let csvContent = '\uFEFFid;date;description;startTime;endTime;observation\n';
+    activities.forEach((act: any) => {
+      csvContent += `${act.id};${act.date};"${(act.description || '').replace(/"/g, '""')}";${act.startTime};${act.endTime};"${(act.observation || '').replace(/"/g, '""')}"\n`;
+    });
+    const fileName = `backup_atividades_${new Date().toISOString().split('T')[0]}.csv`;
+    if (isTauriRuntime()) {
+      try {
+        const { invoke } = await import('@tauri-apps/api/core');
+        const savedPath = await invoke<string>('save_file_dialog', { defaultName: fileName, content: csvContent });
+        addLog('backup', `Exportação CSV concluída: ${savedPath}`);
+        onLogsChanged();
+        showMessage(`Backup CSV salvo em:\n${savedPath}`, 'info', 'Exportar CSV');
+      } catch (err) {
+        if (err !== 'CANCELLED') showMessage(`Erro ao salvar CSV: ${err}`, 'error', 'Exportar CSV');
+      }
+    }
+  };
+
+  const handleImportCsv = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > MAX_IMPORT_BYTES) {
-      showMessage('Arquivo muito grande. O limite máximo para importação é 20 MB.', 'warning', 'Importar Backup');
+      showMessage('Arquivo muito grande. Limite máximo: 20 MB.', 'warning', 'Importar CSV');
       e.target.value = '';
       return;
     }
     const reader = new FileReader();
-    reader.onload = async (event) => {
+    reader.onload = async (ev) => {
       try {
         await createSafetyBackup('pre_csv_restore');
-        restoreActivitiesFromCSV(event.target?.result as string);
+        restoreActivitiesFromCSV(ev.target?.result as string);
         onLogsChanged();
-        showMessage('Atividades importadas com sucesso do arquivo CSV!', 'info', 'Importar Backup');
-      } catch (error: any) {
-        showMessage(`Erro ao importar backup CSV: arquivo inválido.\nDetalhamento: ${error.message}`, 'error', 'Importar Backup');
+        showMessage('Atividades importadas com sucesso do CSV!', 'info', 'Importar CSV');
+      } catch (err: any) {
+        showMessage(`Erro ao importar CSV: ${err.message}`, 'error', 'Importar CSV');
       }
     };
     reader.readAsText(file);
     e.target.value = '';
   };
 
-  const handleClearAllActivities = async () => {
-    const confirmed = await showConfirm(
-      'Tem certeza que deseja apagar todas as atividades?\nUma cópia local de segurança será salva antes de zerar.',
-      'Limpar Banco de Dados',
-      'warning'
-    );
-    if (confirmed) {
-      await createSafetyBackup('pre_clear_all');
-      setActivities([]);
-      addLog('backup', 'Todas as atividades locais foram excluídas manualmente pelo usuário.');
-      onLogsChanged();
-      showMessage('Banco de dados de atividades zerado com sucesso!', 'info', 'Limpar Banco');
-    }
+  const handleClearAll = async () => {
+    const confirmed = await showConfirm('Apagar todas as atividades?\nUma cópia local de segurança será salva antes.', 'Limpar Banco de Dados', 'warning');
+    if (!confirmed) return;
+    await createSafetyBackup('pre_clear_all');
+    setActivities([]);
+    addLog('backup', 'Todas as atividades locais foram excluídas pelo usuário.');
+    onLogsChanged();
+    showMessage('Atividades zeradas com sucesso!', 'info', 'Limpar Banco');
   };
 
   const handleTestTelegram = async () => {
     if (!telegramBotToken.trim() || !telegramChatId.trim()) {
-      showMessage('Por favor, preencha o Token do Bot e o Chat ID para testar.', 'warning', 'Integração Telegram');
-      return;
+      return showMessage('Preencha o Token do Bot e o Chat ID para testar.', 'warning', 'Telegram');
     }
     setIsTestingTelegram(true);
     const result = await sendTelegramBackup(telegramBotToken.trim(), telegramChatId.trim());
     setIsTestingTelegram(false);
     onLogsChanged();
-    if (result.success) {
-      showMessage('Backup de teste enviado com sucesso para o Telegram!', 'info', 'Integração Telegram');
-    } else {
-      showMessage(`Falha ao enviar backup de teste para o Telegram:\n${result.error}`, 'error', 'Integração Telegram');
-    }
+    showMessage(result.success ? 'Backup de teste enviado!' : `Falha ao enviar:\n${result.error}`, result.success ? 'info' : 'error', 'Telegram');
   };
 
   const handleSearchChatId = async () => {
-    if (!telegramBotToken.trim()) {
-      showMessage('Por favor, preencha o Token do Bot antes de buscar.', 'warning', 'Buscar Chat ID');
-      return;
-    }
+    if (!telegramBotToken.trim()) return showMessage('Preencha o Token do Bot antes de buscar.', 'warning', 'Buscar Chat ID');
     setIsSearchingChatId(true);
     setSearchMessage(null);
     setDetectedChats([]);
     try {
       const result = await fetchTelegramUpdates(telegramBotToken.trim());
       if (result.success && result.chats) {
-        if (result.chats.length === 0) {
-          setSearchMessage({ text: 'Nenhuma conversa recente encontrada. Inicie uma conversa com o bot no Telegram primeiro.', type: 'info' });
-        } else {
-          setDetectedChats(result.chats);
-          setSearchMessage({ text: `Encontrado(s) ${result.chats.length} chat(s). Clique no chat desejado para preencher o Chat ID.`, type: 'success' });
-        }
+        setDetectedChats(result.chats);
+        setSearchMessage({ text: result.chats.length ? `${result.chats.length} chat(s) encontrado(s). Clique para preencher.` : 'Nenhuma conversa recente. Envie uma mensagem ao bot primeiro.', type: result.chats.length ? 'success' : 'info' });
       } else {
-        setSearchMessage({ text: result.error || 'Erro desconhecido ao buscar conversas.', type: 'error' });
+        setSearchMessage({ text: result.error || 'Erro ao buscar conversas.', type: 'error' });
       }
-    } catch (err: any) {
-      setSearchMessage({ text: err.message || String(err), type: 'error' });
     } finally {
       setIsSearchingChatId(false);
     }
   };
 
+  const tabStyle = (active: boolean): React.CSSProperties => ({
+    height: '24px',
+    padding: '0 12px',
+    fontSize: '11px',
+    fontWeight: active ? 'bold' : 'normal',
+    background: active ? 'var(--win-select-bg)' : undefined,
+    color: active ? 'var(--win-select-fg)' : undefined,
+  });
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-        <span className="form-label" style={{ fontWeight: 'bold' }}>BACKUP MANUAL (ARQUIVO .CSV)</span>
-        <div style={{ display: 'flex', gap: '0.75rem' }}>
-          <button onClick={handleExportBackup} className="btn" style={{ flex: 1, display: 'inline-flex', gap: '0.25rem' }}>
-            <Download size={14} style={{ marginRight: '4px' }} /> Exportar CSV
-          </button>
-          <button onClick={() => fileInputRef.current?.click()} className="btn" style={{ flex: 1, display: 'inline-flex', gap: '0.25rem' }}>
-            <Upload size={14} style={{ marginRight: '4px' }} /> Importar CSV
-          </button>
-          <input type="file" ref={fileInputRef} onChange={handleImportBackup} accept=".csv" style={{ display: 'none' }} />
-        </div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', flex: 1, minHeight: 0 }}>
+      <div style={{ display: 'flex', gap: '4px', borderBottom: '1px solid var(--win-shadow-light)', paddingBottom: '8px' }}>
+        <button type="button" className="btn" style={tabStyle(tab === 'local')} onClick={() => setTab('local')}>Local</button>
+        <button type="button" className="btn" style={tabStyle(tab === 'telegram')} onClick={() => setTab('telegram')}>Telegram</button>
+        <button type="button" className="btn" style={tabStyle(tab === 'snapshots')} onClick={() => setTab('snapshots')}>Snapshots</button>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', borderTop: '1px solid var(--border-glass)', paddingTop: '10px' }}>
-        <span className="form-label" style={{ fontWeight: 'bold', color: 'var(--color-error)' }}>LIMPAR DADOS</span>
-        <button onClick={handleClearAllActivities} className="btn" style={{ backgroundColor: 'var(--color-error)', color: 'white', fontWeight: 'bold', display: 'inline-flex', gap: '0.25rem', justifyContent: 'center', borderColor: 'var(--color-error)' }}>
-          <Trash2 size={14} /> Limpar Banco de Dados (Zerar Atividades)
-        </button>
-      </div>
+      {tab === 'local' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div className="win-inset" style={{ background: '#fff', padding: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <span className="form-label" style={{ fontWeight: 'bold', color: 'var(--color-primary)', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+              <Database size={12} /> BANCO COMPLETO (.DB — RECOMENDADO)
+            </span>
+            <span style={{ fontSize: '10px', color: '#444' }}>Salva e restaura atividades, feriados, clientes, notas fiscais, usuários e configurações com verificação de integridade.</span>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button type="button" onClick={handleExportDb} disabled={busy} className="btn" style={{ flex: 1, fontWeight: 'bold', display: 'inline-flex', justifyContent: 'center', gap: '4px' }}><Download size={13} /> Exportar .db</button>
+              <button type="button" onClick={handleImportDb} disabled={busy} className="btn" style={{ flex: 1, display: 'inline-flex', justifyContent: 'center', gap: '4px' }}><Upload size={13} /> Importar .db</button>
+            </div>
+          </div>
 
-      <form onSubmit={(e) => { onSaveSettings(e); onClose(); }} style={{ display: 'flex', flexDirection: 'column', gap: '10px', borderTop: '1px solid var(--border-glass)', paddingTop: '10px' }}>
-        <span className="form-label" style={{ fontWeight: 'bold' }}>BACKUP VIA TELEGRAM</span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <input type="checkbox" id="telegramBackupEnabled" checked={telegramBackupEnabled} onChange={e => setTelegramBackupEnabled(e.target.checked)} style={{ cursor: 'pointer' }} />
-          <label htmlFor="telegramBackupEnabled" style={{ fontSize: '11px', color: '#000', cursor: 'pointer' }}>Enviar backup automático ao abrir o programa</label>
-        </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <span className="form-label" style={{ fontWeight: 'bold' }}>PLANILHA CSV (SOMENTE ATIVIDADES)</span>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button type="button" onClick={handleExportCsv} className="btn" style={{ flex: 1, display: 'inline-flex', justifyContent: 'center', gap: '4px' }}><Download size={12} /> Exportar CSV</button>
+              <button type="button" onClick={() => fileInputRef.current?.click()} className="btn" style={{ flex: 1, display: 'inline-flex', justifyContent: 'center', gap: '4px' }}><Upload size={12} /> Importar CSV</button>
+              <input type="file" ref={fileInputRef} onChange={handleImportCsv} accept=".csv" style={{ display: 'none' }} />
+            </div>
+          </div>
 
-        <div className="form-group">
-          <label className="form-label">TOKEN DO BOT DO TELEGRAM</label>
-          <input type="password" className="form-input" placeholder="Ex: 123456:ABC-DEF..." value={telegramBotToken} onChange={e => setTelegramBotToken(e.target.value)} />
-        </div>
-
-        <div className="form-group">
-          <label className="form-label">CHAT ID DO TELEGRAM</label>
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <input type="text" className="form-input" placeholder="Ex: -100123456789" value={telegramChatId} onChange={e => setTelegramChatId(e.target.value)} style={{ flex: 1 }} />
-            <button type="button" onClick={handleSearchChatId} disabled={isSearchingChatId} className="btn" style={{ height: '24px', padding: '0 8px', fontSize: '11px', whiteSpace: 'nowrap' }}>
-              {isSearchingChatId ? 'Buscando...' : 'Buscar Chat ID'}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', borderTop: '1px solid var(--border-glass)', paddingTop: '10px' }}>
+            <span className="form-label" style={{ fontWeight: 'bold', color: 'var(--color-error)' }}>LIMPAR DADOS</span>
+            <button type="button" onClick={handleClearAll} className="btn" style={{ backgroundColor: 'var(--color-error)', color: 'white', fontWeight: 'bold', display: 'inline-flex', justifyContent: 'center', gap: '4px', borderColor: 'var(--color-error)' }}>
+              <Trash2 size={13} /> Limpar Banco de Dados (Zerar Atividades)
             </button>
           </div>
         </div>
+      )}
 
-        {searchMessage && (
-          <div style={{ padding: '8px', border: '1px solid', borderColor: searchMessage.type === 'error' ? 'var(--color-error)' : searchMessage.type === 'success' ? '#008000' : 'var(--color-secondary)', backgroundColor: '#ffffe0', color: '#000', fontSize: '10px', lineHeight: '12px' }}>
-            <strong>{searchMessage.type === 'error' ? 'Erro: ' : searchMessage.type === 'success' ? 'Sucesso! ' : 'Instrução: '}</strong>
-            {searchMessage.text}
+      {tab === 'telegram' && (
+        <form onSubmit={(e) => { onSaveSettings(e); onClose(); }} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', cursor: 'pointer' }}>
+            <input type="checkbox" checked={telegramBackupEnabled} onChange={e => setTelegramBackupEnabled(e.target.checked)} />
+            Enviar backup automático ao abrir o programa
+          </label>
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label className="form-label">TOKEN DO BOT DO TELEGRAM</label>
+            <input type="password" className="form-input" placeholder="Ex: 123456:ABC-DEF..." value={telegramBotToken} onChange={e => setTelegramBotToken(e.target.value)} />
           </div>
-        )}
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label className="form-label">CHAT ID DO TELEGRAM</label>
+            <div style={{ display: 'flex', gap: '6px' }}>
+              <input type="text" className="form-input" placeholder="Ex: -100123456789" value={telegramChatId} onChange={e => setTelegramChatId(e.target.value)} style={{ flex: 1 }} />
+              <button type="button" onClick={handleSearchChatId} disabled={isSearchingChatId} className="btn" style={{ height: '24px', padding: '0 8px', whiteSpace: 'nowrap' }}>{isSearchingChatId ? 'Buscando...' : 'Buscar Chat ID'}</button>
+            </div>
+          </div>
+          {searchMessage && (
+            <div style={{ padding: '6px 8px', border: '1px solid', borderColor: searchMessage.type === 'error' ? 'var(--color-error)' : searchMessage.type === 'success' ? '#008000' : 'var(--color-secondary)', background: '#ffffe0', fontSize: '10px' }}>{searchMessage.text}</div>
+          )}
+          {detectedChats.length > 0 && (
+            <div style={{ maxHeight: '110px', overflowY: 'auto', border: '1px solid var(--win-shadow-light)', background: '#fff' }}>
+              {detectedChats.map(chat => (
+                <button key={chat.id} type="button" onClick={() => { setTelegramChatId(chat.id.toString()); setDetectedChats([]); setSearchMessage(null); }} className="chat-list-item" style={{ display: 'flex', justifyContent: 'space-between', width: '100%', border: 'none', borderBottom: '1px solid var(--win-face)', background: '#fff', padding: '5px 8px', cursor: 'pointer', fontSize: '10.5px' }}>
+                  <strong>{chat.name}</strong>
+                  <span>[{chat.type.toUpperCase()}] {chat.id}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {lastBackupAt && (
+            <div style={{ fontSize: '9.5px', color: '#444' }}>Último backup: <strong>{new Date(lastBackupAt).toLocaleString('pt-BR')}</strong>{lastChecksum ? ` · SHA-256: ${lastChecksum.slice(0, 12)}...` : ''}</div>
+          )}
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', marginTop: '4px' }}>
+            <button type="button" onClick={handleTestTelegram} disabled={isTestingTelegram} className="btn" style={{ display: 'inline-flex', gap: '4px' }}><Send size={12} /> {isTestingTelegram ? 'Enviando...' : 'Testar Envio'}</button>
+            <div style={{ display: 'flex', gap: '6px' }}>
+              <button type="submit" className="btn" style={{ fontWeight: 'bold', display: 'inline-flex', gap: '4px' }}><Save size={12} /> Salvar</button>
+              <button type="button" className="btn" onClick={onClose}>Cancelar</button>
+            </div>
+          </div>
+        </form>
+      )}
 
-        {detectedChats.length > 0 && (
-          <div style={{ maxHeight: '120px', overflowY: 'auto', border: '2px solid', borderColor: 'var(--win-shadow-light) var(--win-highlight) var(--win-highlight) var(--win-shadow-light)', background: '#fff' }}>
-            {detectedChats.map((chat) => (
-              <button key={chat.id} type="button" onClick={() => { setTelegramChatId(chat.id.toString()); setDetectedChats([]); setSearchMessage(null); }} className="chat-list-item" style={{ display: 'flex', justifyContent: 'space-between', width: '100%', border: 'none', borderBottom: '1px solid var(--win-face)', background: '#fff', color: '#000', padding: '6px 8px', textAlign: 'left', cursor: 'pointer', fontSize: '11px', alignItems: 'center' }}>
-                <span style={{ fontWeight: 'bold' }}>{chat.name} {chat.username ? `(@${chat.username})` : ''}</span>
-                <span style={{ color: '#666', fontSize: '9px' }}>[{chat.type.toUpperCase()}] ID: {chat.id}</span>
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', marginTop: '8px' }}>
-          <button type="button" onClick={handleTestTelegram} disabled={isTestingTelegram} className="btn btn-secondary" style={{ display: 'inline-flex', gap: '0.25rem' }}>
-            <Send size={12} style={{ marginRight: '4px' }} /> {isTestingTelegram ? 'Enviando...' : 'Testar Envio'}
-          </button>
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <button type="submit" className="btn" style={{ fontWeight: 'bold' }}>
-              <Save size={12} style={{ marginRight: '4px' }} /> Salvar
-            </button>
-            <button type="button" className="btn" onClick={onClose}>Cancelar</button>
-          </div>
-        </div>
-      </form>
+      {tab === 'snapshots' && <BackupSnapshotsTab onLogsChanged={onLogsChanged} />}
     </div>
   );
 };

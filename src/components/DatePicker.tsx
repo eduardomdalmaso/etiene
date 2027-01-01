@@ -1,6 +1,8 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { Calendar } from 'lucide-react';
 import { normalizeDateInput } from '../utils/timeCalc';
+import { isoToBr, maskBrDate, parseIsoDate } from '../utils/dateMask';
 
 interface DatePickerProps {
   value: string; // Formato: YYYY-MM-DD
@@ -15,44 +17,51 @@ const MONTHS = [
 
 export const DatePicker: React.FC<DatePickerProps> = ({ value, onChange, required = false }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [displayValue, setDisplayValue] = useState(() => isoToBr(value));
+  const [popupPos, setPopupPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const containerRef = useRef<HTMLDivElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
 
-  // Analisa o valor inicial ou usa a data atual
-  const parseDate = (val: string) => {
-    const normalized = normalizeDateInput(val) || val;
-    const parts = normalized.split('-');
-    if (parts.length === 3) {
-      const y = parseInt(parts[0], 10);
-      const m = parseInt(parts[1], 10) - 1; // 0-indexed
-      const d = parseInt(parts[2], 10);
-      if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
-        return new Date(y, m, d);
-      }
-    }
-    return new Date();
-  };
-
-  const currentDate = parseDate(value);
+  const currentDate = parseIsoDate(value);
   const [viewYear, setViewYear] = useState(currentDate.getFullYear());
   const [viewMonth, setViewMonth] = useState(currentDate.getMonth());
 
-  // Atualiza a visualização do calendário quando o valor muda externamente
+  const updatePopupPos = useCallback(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const popupH = 225;
+    const popupW = 220;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const top = spaceBelow >= popupH || rect.top < popupH ? rect.bottom + 4 : Math.max(8, rect.top - popupH - 4);
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - popupW - 8));
+    setPopupPos({ top, left });
+  }, []);
+
   useEffect(() => {
-    const d = parseDate(value);
+    setDisplayValue(isoToBr(value));
+    const d = parseIsoDate(value);
     setViewYear(d.getFullYear());
     setViewMonth(d.getMonth());
   }, [value]);
 
-  // Fecha o calendário ao clicar fora
   useEffect(() => {
+    if (!isOpen) return;
+    updatePopupPos();
     const handleClickOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
+      const target = event.target as Node;
+      if (containerRef.current?.contains(target) || popupRef.current?.contains(target)) return;
+      setIsOpen(false);
     };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+    window.addEventListener('resize', updatePopupPos);
+    window.addEventListener('scroll', updatePopupPos, true);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('resize', updatePopupPos);
+      window.removeEventListener('scroll', updatePopupPos, true);
+    };
+  }, [isOpen, updatePopupPos]);
 
   // Auxiliares para o grid de dias
   const getDaysInMonth = (year: number, month: number) => {
@@ -112,14 +121,34 @@ export const DatePicker: React.FC<DatePickerProps> = ({ value, onChange, require
     <div ref={containerRef} style={{ position: 'relative', display: 'flex', width: '100%' }}>
       <input
         type="text"
+        inputMode="numeric"
         className="form-input"
-        placeholder="AAAA-MM-DD"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
+        placeholder="DD/MM/AAAA"
+        maxLength={10}
+        value={displayValue}
+        onChange={(e) => {
+          const masked = maskBrDate(e.target.value);
+          setDisplayValue(masked);
+          if (masked === '') {
+            onChange('');
+          } else if (masked.length === 10) {
+            const norm = normalizeDateInput(masked);
+            if (norm) onChange(norm);
+          }
+        }}
         onBlur={(e) => {
-          const normalized = normalizeDateInput(e.target.value);
-          if (normalized && normalized !== e.target.value) {
-            onChange(normalized);
+          const raw = e.target.value.trim();
+          if (!raw) {
+            setDisplayValue('');
+            onChange('');
+            return;
+          }
+          const normalized = normalizeDateInput(raw);
+          if (normalized) {
+            setDisplayValue(isoToBr(normalized));
+            if (normalized !== value) onChange(normalized);
+          } else {
+            setDisplayValue(isoToBr(value));
           }
         }}
         required={required}
@@ -130,35 +159,27 @@ export const DatePicker: React.FC<DatePickerProps> = ({ value, onChange, require
         className="btn"
         onClick={() => setIsOpen(!isOpen)}
         style={{
-          position: 'absolute',
-          right: '2px',
-          top: '2px',
-          bottom: '2px',
-          height: 'calc(100% - 4px)',
-          width: '24px',
-          padding: 0,
-          display: 'flex',
-          justifyContent: 'center',
-          alignItems: 'center',
-          boxShadow: 'none',
-          border: '1px solid',
-          borderColor: 'var(--win-highlight) var(--win-shadow-light) var(--win-shadow-light) var(--win-highlight)'
+          position: 'absolute', right: '2px', top: '2px', bottom: '2px',
+          height: 'calc(100% - 4px)', width: '24px', padding: 0,
+          display: 'flex', justifyContent: 'center', alignItems: 'center',
+          boxShadow: 'none', border: '1px solid',
+          borderColor: 'var(--win-highlight) var(--win-shadow-light) var(--win-shadow-light) var(--win-highlight)',
         }}
       >
         <Calendar size={12} />
       </button>
 
-      {isOpen && (
+      {isOpen && createPortal(
         <div
+          ref={popupRef}
           className="win-window"
           style={{
-            position: 'absolute',
-            top: '100%',
-            left: 0,
-            zIndex: 9999,
-            marginTop: '4px',
+            position: 'fixed',
+            top: popupPos.top,
+            left: popupPos.left,
+            zIndex: 10100,
             width: '220px',
-            boxShadow: '2px 2px 5px rgba(0,0,0,0.3)',
+            boxShadow: '2px 2px 8px rgba(0,0,0,0.35)',
             padding: '4px'
           }}
         >
@@ -240,18 +261,11 @@ export const DatePicker: React.FC<DatePickerProps> = ({ value, onChange, require
             </div>
           </div>
 
-          {/* Rodapé */}
           <div style={{ display: 'flex', justifyContent: 'center', marginTop: '6px', paddingTop: '4px', borderTop: '1px solid var(--win-shadow-light)' }}>
-            <button
-              type="button"
-              className="btn"
-              onClick={handleSelectToday}
-              style={{ width: '100%', fontSize: '10px', padding: '2px 6px' }}
-            >
-              Hoje
-            </button>
+            <button type="button" className="btn" onClick={handleSelectToday} style={{ width: '100%', fontSize: '10px', padding: '2px 6px' }}>Hoje</button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

@@ -1,4 +1,5 @@
 import React from 'react';
+import { DatePicker } from './DatePicker';
 import { EMPTY_SIMPLE_DATE, InvoiceSimpleDateFilter } from '../utils/invoiceFilters';
 
 interface InvoiceSimpleDateTabProps {
@@ -33,23 +34,19 @@ export const InvoiceSimpleDateTab: React.FC<InvoiceSimpleDateTabProps> = ({
       </label>
       <label style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontWeight: 'bold' }}>
         De
-        <input
-          type={simpleDate.field === 'competence' ? 'month' : 'date'}
-          className="form-input"
-          value={simpleDate.from}
-          onChange={e => onChange({ from: e.target.value })}
-          style={{ height: '26px', fontSize: '11px', fontWeight: 'normal' }}
-        />
+        {simpleDate.field === 'competence' ? (
+          <input type="month" className="form-input" value={simpleDate.from} onChange={e => onChange({ from: e.target.value })} style={{ height: '26px', fontSize: '11px', fontWeight: 'normal' }} />
+        ) : (
+          <DatePicker value={simpleDate.from} onChange={val => onChange({ from: val })} />
+        )}
       </label>
       <label style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontWeight: 'bold' }}>
         Até
-        <input
-          type={simpleDate.field === 'competence' ? 'month' : 'date'}
-          className="form-input"
-          value={simpleDate.to}
-          onChange={e => onChange({ to: e.target.value })}
-          style={{ height: '26px', fontSize: '11px', fontWeight: 'normal' }}
-        />
+        {simpleDate.field === 'competence' ? (
+          <input type="month" className="form-input" value={simpleDate.to} onChange={e => onChange({ to: e.target.value })} style={{ height: '26px', fontSize: '11px', fontWeight: 'normal' }} />
+        ) : (
+          <DatePicker value={simpleDate.to} onChange={val => onChange({ to: val })} />
+        )}
       </label>
     </div>
     {simpleActive && (

@@ -1,4 +1,5 @@
 mod db;
+mod db_backup;
 mod db_invoices;
 mod db_maintenance;
 mod db_receipts;
@@ -57,6 +58,11 @@ pub fn run() {
             db_users::db_load_users,
             db_users::db_save_users,
             db_maintenance::db_create_safety_backup,
+            db_backup::db_export_sqlite_file,
+            db_backup::db_import_sqlite_file,
+            db_backup::db_list_safety_backups,
+            db_backup::db_restore_safety_backup,
+            db_backup::db_open_backups_folder,
             db_invoices::db_load_clients,
             db_invoices::db_save_clients,
             db_invoices::db_load_invoices,

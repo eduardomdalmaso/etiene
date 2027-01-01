@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Calendar, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { DatePicker } from '../DatePicker';
 import { useMessageBox } from '../../contexts/MessageBoxContext';
@@ -26,35 +26,56 @@ export const HolidaysModal: React.FC<HolidaysModalProps> = ({ fetchHolidays, onL
   const [isAdding, setIsAdding] = useState(false);
   const [newDate, setNewDate] = useState('');
   const [newName, setNewName] = useState('');
+  const [repeatYearly, setRepeatYearly] = useState(false);
+  const [syncYear, setSyncYear] = useState<number>(() => new Date().getFullYear());
+  const [originFilter, setOriginFilter] = useState<'all' | 'api' | 'custom'>('all');
 
-  const handleSyncHolidays = async () => {
+  const currentYear = new Date().getFullYear();
+  const yearOptions = Array.from({ length: 16 }, (_, i) => currentYear - 6 + i);
+
+  const handleSyncHolidays = async (targetYear = syncYear, silent = false) => {
     setIsSyncing(true);
     try {
-      const year = new Date().getFullYear();
-      const response = await fetch(`https://brasilapi.com.br/api/feriados/v1/${year}`);
+      const response = await fetch(`https://brasilapi.com.br/api/feriados/v1/${targetYear}`);
       if (!response.ok) throw new Error('Falha ao buscar feriados da API.');
       const data = await response.json();
       const fetchedHolidays: Holiday[] = data.map((h: any, index: number) => ({
-        id: index + 1000,
+        id: targetYear * 100 + index + 1,
         date: h.date,
         name: h.name,
         isCustom: false,
       }));
-      const merged = [...holidays.filter(h => h.isCustom), ...fetchedHolidays].sort((a, b) => a.date.localeCompare(b.date));
-      setHolidays(merged);
-      persistHolidays(merged);
-      addLog('holiday', `Feriados nacionais de ${year} sincronizados automaticamente via BrasilAPI (${fetchedHolidays.length} feriados).`);
+      setHolidays(prev => {
+        const kept = prev.filter(h => h.isCustom || !h.date.startsWith(`${targetYear}-`));
+        const merged = [...kept, ...fetchedHolidays].sort((a, b) => a.date.localeCompare(b.date));
+        persistHolidays(merged);
+        return merged;
+      });
+      addLog('holiday', `Feriados nacionais de ${targetYear} sincronizados automaticamente via BrasilAPI (${fetchedHolidays.length} feriados).`);
       onLogsChanged();
-      showMessage(`Sincronização concluída!\n${fetchedHolidays.length} feriados nacionais de ${year} foram carregados com sucesso.`, 'info', 'Sincronizador');
+      if (!silent) {
+        showMessage(`Sincronização concluída!\n${fetchedHolidays.length} feriados nacionais de ${targetYear} foram carregados com sucesso.`, 'info', 'Sincronizador');
+      }
     } catch (error) {
-      console.error(error);
-      addLog('holiday', `Falha ao sincronizar feriados: ${error instanceof Error ? error.message : String(error)}`);
-      onLogsChanged();
-      showMessage('Erro ao buscar feriados da BrasilAPI.\nPor favor, verifique sua conexão com a internet.', 'error', 'Sincronizador');
+      if (!silent) {
+        console.error(error);
+        addLog('holiday', `Falha ao sincronizar feriados: ${error instanceof Error ? error.message : String(error)}`);
+        onLogsChanged();
+        showMessage('Erro ao buscar feriados da BrasilAPI.\nPor favor, verifique sua conexão com a internet.', 'error', 'Sincronizador');
+      }
     } finally {
       setIsSyncing(false);
     }
   };
+
+  useEffect(() => {
+    if (!fetchHolidays) return;
+    const hasCurrentYear = holidays.some(h => !h.isCustom && h.date.startsWith(`${currentYear}-`));
+    if (!hasCurrentYear) {
+      handleSyncHolidays(currentYear, true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleAddHoliday = (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,18 +85,30 @@ export const HolidaysModal: React.FC<HolidaysModalProps> = ({ fetchHolidays, onL
       showMessage('Data inválida. Use o formato AAAA-MM-DD ou DD/MM/AAAA.', 'warning', 'Cadastro de Feriado');
       return;
     }
-    if (holidays.some(h => (normalizeDateInput(h.date) || h.date.trim()) === normalizedDate)) {
-      showMessage('Já existe um feriado cadastrado para esta data.', 'warning', 'Cadastro de Feriado');
+    const [baseYearStr, mm, dd] = normalizedDate.split('-');
+    const baseYear = parseInt(baseYearStr, 10);
+    const totalYears = repeatYearly ? 20 : 0;
+    const existingDates = new Set(holidays.map(h => normalizeDateInput(h.date) || h.date.trim()));
+    const created: Holiday[] = [];
+    for (let offset = 0; offset <= totalYears; offset += 1) {
+      const targetDate = `${baseYear + offset}-${mm}-${dd}`;
+      if (existingDates.has(targetDate)) continue;
+      created.push({ id: Date.now() + offset, date: targetDate, name: newName.trim(), isCustom: true });
+    }
+    if (created.length === 0) {
+      showMessage('Já existe um feriado cadastrado para esta(s) data(s).', 'warning', 'Cadastro de Feriado');
       return;
     }
-    const holiday: Holiday = { id: Date.now(), date: normalizedDate, name: newName.trim(), isCustom: true };
-    const updated = [...holidays, holiday].sort((a, b) => a.date.localeCompare(b.date));
+    const updated = [...holidays, ...created].sort((a, b) => a.date.localeCompare(b.date));
     setHolidays(updated);
     persistHolidays(updated);
-    addLog('holiday', `Feriado personalizado adicionado: "${holiday.name}" em ${normalizedDate}.`);
+    addLog('holiday', created.length > 1
+      ? `Feriado recorrente adicionado: "${newName.trim()}" (${created.length} anos a partir de ${normalizedDate}).`
+      : `Feriado personalizado adicionado: "${newName.trim()}" em ${normalizedDate}.`);
     onLogsChanged();
     setNewDate('');
     setNewName('');
+    setRepeatYearly(false);
     setIsAdding(false);
   };
 
@@ -90,16 +123,44 @@ export const HolidaysModal: React.FC<HolidaysModalProps> = ({ fetchHolidays, onL
     }
   };
 
+  const apiCount = holidays.filter(h => !h.isCustom).length;
+  const customCount = holidays.filter(h => h.isCustom).length;
+  const visibleHolidays = holidays.filter(h =>
+    originFilter === 'all' ? true : originFilter === 'api' ? !h.isCustom : h.isCustom
+  );
+
+  const filterBtnStyle = (active: boolean): React.CSSProperties => ({
+    height: '22px', padding: '0 8px', fontSize: '10px',
+    fontWeight: active ? 'bold' : 'normal',
+    background: active ? 'var(--win-select-bg)' : undefined,
+    color: active ? 'var(--win-select-fg)' : undefined,
+  });
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', flex: 1, minHeight: 0 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-        <span className="form-label" style={{ fontWeight: 'bold' }}>REGISTROS ({holidays.length})</span>
-        <div style={{ display: 'flex', gap: '6px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', flex: 1, minHeight: 0 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: '4px' }}>
+          <button type="button" className="btn" style={filterBtnStyle(originFilter === 'all')} onClick={() => setOriginFilter('all')}>Todos ({holidays.length})</button>
+          <button type="button" className="btn" style={filterBtnStyle(originFilter === 'api')} onClick={() => setOriginFilter('api')}>API ({apiCount})</button>
+          <button type="button" className="btn" style={filterBtnStyle(originFilter === 'custom')} onClick={() => setOriginFilter('custom')}>Criados ({customCount})</button>
+        </div>
+        <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
           {fetchHolidays && (
-            <button onClick={handleSyncHolidays} disabled={isSyncing} className="btn btn-secondary" style={{ padding: '0 8px', display: 'inline-flex', alignItems: 'center', gap: '4px', height: '22px' }}>
-              <RefreshCw size={10} className={isSyncing ? 'spin' : ''} style={{ animation: isSyncing ? 'spin 1s linear infinite' : 'none' }} />
-              Sincronizar API
-            </button>
+            <>
+              <select
+                className="form-input"
+                value={syncYear}
+                onChange={e => setSyncYear(Number(e.target.value))}
+                style={{ width: '64px', height: '22px', padding: '0 4px', fontSize: '10.5px' }}
+                title="Ano para sincronizar feriados"
+              >
+                {yearOptions.map(y => <option key={y} value={y}>{y}</option>)}
+              </select>
+              <button onClick={() => handleSyncHolidays(syncYear, false)} disabled={isSyncing} className="btn btn-secondary" style={{ padding: '0 8px', display: 'inline-flex', alignItems: 'center', gap: '4px', height: '22px' }}>
+                <RefreshCw size={10} className={isSyncing ? 'spin' : ''} style={{ animation: isSyncing ? 'spin 1s linear infinite' : 'none' }} />
+                Sincronizar API
+              </button>
+            </>
           )}
           <button type="button" onClick={() => setIsAdding(true)} className="btn" style={{ height: '22px', padding: '0 8px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
             <Plus size={12} /> Registrar
@@ -108,11 +169,11 @@ export const HolidaysModal: React.FC<HolidaysModalProps> = ({ fetchHolidays, onL
       </div>
 
       <div style={{ flex: 1, minHeight: '200px', overflowY: 'auto', background: 'white', border: '2px solid', borderColor: 'var(--win-shadow-light) var(--win-highlight) var(--win-highlight) var(--win-shadow-light)' }}>
-        {holidays.map((hol) => (
+        {visibleHolidays.map((hol) => (
           <div key={hol.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 12px', borderBottom: '1px solid var(--win-face)', background: 'white', color: 'black', fontSize: '11px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <Calendar size={12} style={{ color: hol.isCustom ? 'var(--color-secondary)' : 'var(--color-primary)' }} />
-              <span style={{ fontWeight: 'bold' }}>{hol.date}</span>
+              <span style={{ fontWeight: 'bold' }}>{hol.date.split('-').length === 3 ? `${hol.date.split('-')[2]}/${hol.date.split('-')[1]}/${hol.date.split('-')[0]}` : hol.date}</span>
               <span style={{ color: '#222', marginLeft: '0.5rem' }}>{hol.name}</span>
             </div>
             <button onClick={() => handleDeleteHoliday(hol.id)} style={{ border: 'none', background: 'transparent', color: 'var(--color-error)', cursor: 'pointer', padding: '2px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -143,6 +204,16 @@ export const HolidaysModal: React.FC<HolidaysModalProps> = ({ fetchHolidays, onL
               <div className="form-group" style={{ marginBottom: 0 }}>
                 <label className="form-label">NOME</label>
                 <input type="text" className="form-input" placeholder="Ex: Feriado Local" value={newName} onChange={e => setNewName(e.target.value)} required />
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '11px' }}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                  <input type="radio" name="holidayRecurrence" checked={!repeatYearly} onChange={() => setRepeatYearly(false)} />
+                  Apenas este ano (pontual)
+                </label>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                  <input type="radio" name="holidayRecurrence" checked={repeatYearly} onChange={() => setRepeatYearly(true)} />
+                  Repetir nos próximos anos
+                </label>
               </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
                 <button type="submit" className="btn" style={{ fontWeight: 'bold' }}><Plus size={12} style={{ marginRight: '4px' }} /> Salvar</button>

@@ -29,7 +29,7 @@ const SHORTCUTS = [
   { id: 'projetos', label: 'Projetos / Obs', description: 'Gerenciar categorias frequentes', icon: Briefcase, color: '#008080', adminOnly: false },
   { id: 'feriados', label: 'Feriados', description: 'Adicionar e remover feriados', icon: Calendar, color: '#808000', adminOnly: false },
   { id: 'usuarios', label: 'Usuários', description: 'Acessos e senhas do sistema', icon: Users, color: '#004080', adminOnly: true },
-  { id: 'backup', label: 'Backup / Telegram', description: 'Exportar CSV e bot Telegram', icon: Database, color: '#800000', adminOnly: false },
+  { id: 'backup', label: 'Backup', description: 'Banco .db, CSV, Telegram e snapshots', icon: Database, color: '#800000', adminOnly: false },
   { id: 'importXlsx', label: 'Importar Planilha', description: 'Importar dados de arquivo Excel (.xlsx)', icon: FileSpreadsheet, color: '#107c41', adminOnly: false },
   { id: 'logs', label: 'Logs do Sistema', description: 'Visualizar console de logs', icon: Terminal, color: '#008000', adminOnly: false },
   { id: 'updates', label: 'Atualizações', description: 'Verificar novas versões no GitHub', icon: Download, color: '#000080', adminOnly: false },
@@ -42,7 +42,7 @@ const MODAL_TITLES: Record<ModalId, string> = {
   projetos: 'Projetos / Observações Frequentes',
   feriados: 'Feriados Registrados',
   usuarios: 'Usuários do Sistema',
-  backup: 'Configurações de Backup & Telegram',
+  backup: 'Backup',
   logs: 'Logs do Sistema',
   importXlsx: 'Importar Planilha Excel',
 };

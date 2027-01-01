@@ -7,7 +7,7 @@ import { readUiState, writeUiState } from './uiState';
 
 export const APP_UPDATE_REPO = 'eduardomdalmaso/etiene';
 const IGNORED_VERSION_KEY = 'ui:ignoredUpdateVersion';
-const FALLBACK_VERSION = '1.1.1';
+const FALLBACK_VERSION = '1.2.0';
 
 export interface AvailableUpdate {
   currentVersion: string;
